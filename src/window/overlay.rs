@@ -8,6 +8,7 @@ use gpui::{
 use lucide_icons::Icon;
 
 use super::list::kind_icon;
+use super::settings::Choice;
 use super::{MainWindow, Page};
 use crate::app::{magpie, strings};
 use crate::commands::{Command, GROUPS};
@@ -21,6 +22,11 @@ use crate::widgets::{Tone, appear, button, floating, icon, keeps_focus, key_caps
 
 pub enum Overlay {
     Filter {
+        selected: usize,
+    },
+    /// The menu of a setting, below what it is set to.
+    Choices {
+        choice: Choice,
         selected: usize,
     },
     Actions {
@@ -50,7 +56,11 @@ fn filters() -> impl Iterator<Item = Option<Kind>> {
     [None].into_iter().chain(Kind::ALL.into_iter().map(Some))
 }
 
-fn menu_item(id: impl Into<gpui::ElementId>, selected: bool, theme: &Theme) -> Stateful<Div> {
+pub(super) fn menu_item(
+    id: impl Into<gpui::ElementId>,
+    selected: bool,
+    theme: &Theme,
+) -> Stateful<Div> {
     let hover = theme.hover;
     keeps_focus(div().id(id))
         .h(px(32.))
@@ -180,7 +190,7 @@ impl MainWindow {
         self.overlay = None;
         let focus = match self.page {
             Page::History => self.search.focus_handle(cx),
-            Page::Settings => self.focus.clone(),
+            Page::Settings(_) => self.focus.clone(),
         };
         window.focus(&focus, cx);
         cx.notify();
@@ -214,13 +224,17 @@ impl MainWindow {
     pub(super) fn step_in_overlay(&mut self, by: isize, cx: &mut Context<Self>) {
         let count = match &self.overlay {
             Some(Overlay::Filter { .. }) => filters().count(),
+            Some(Overlay::Choices { choice, .. }) => choice.count(),
             Some(Overlay::Actions { search, .. }) => {
                 self.commands(search, cx).iter().map(Vec::len).sum()
             }
             _ => 0,
         };
-        if let Some(Overlay::Filter { selected } | Overlay::Actions { selected, .. }) =
-            &mut self.overlay
+        if let Some(
+            Overlay::Filter { selected }
+            | Overlay::Choices { selected, .. }
+            | Overlay::Actions { selected, .. },
+        ) = &mut self.overlay
             && count > 0
         {
             *selected = match by {
@@ -261,6 +275,9 @@ impl MainWindow {
             Some(Overlay::Filter { selected }) => {
                 let kind = filters().nth(*selected).flatten();
                 self.set_kind(kind, window, cx);
+            }
+            Some(Overlay::Choices { choice, selected }) => {
+                self.choose(*choice, *selected, window, cx);
             }
             Some(Overlay::Actions {
                 search, selected, ..
@@ -345,6 +362,8 @@ impl MainWindow {
         );
         let content = match self.overlay.as_ref()? {
             Overlay::Filter { selected } => self.render_filter(*selected, cx),
+            // The settings draw it where it belongs, above this.
+            Overlay::Choices { .. } => gpui::Empty.into_any_element(),
             Overlay::Actions {
                 search,
                 selected,

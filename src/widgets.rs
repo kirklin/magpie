@@ -131,6 +131,8 @@ pub enum Tone {
     Plain,
     Accent,
     Danger,
+    /// Opens a dialog that asks before anything is lost.
+    Careful,
 }
 
 pub fn button(
@@ -145,6 +147,7 @@ pub fn button(
         Tone::Plain => (theme.key, theme.text),
         Tone::Accent => (theme.accent, theme.on_accent),
         Tone::Danger => (theme.danger, theme.on_accent),
+        Tone::Careful => (theme.key, theme.danger),
     };
     keeps_focus(div().id(id))
         .h(px(28.))

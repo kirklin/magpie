@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Magpie
-Comment=A fast clipboard manager
-Comment[zh_CN]=快速、克制的剪贴板管理器
+Comment=A simple clipboard
+Comment[zh_CN]=简约的剪贴板
 Exec=magpie
 Icon=magpie
 Categories=Utility;

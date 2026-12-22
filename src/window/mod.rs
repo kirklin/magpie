@@ -31,6 +31,7 @@ use crate::text_field::{Changed, TextField};
 use crate::theme::{Theme, theme};
 use list::{Row, group};
 use overlay::Overlay;
+pub use settings::Tab;
 
 actions!(
     magpie,
@@ -92,6 +93,11 @@ pub fn bind_keys(cx: &mut App) {
     commands::bind_keys(&lists, cx);
     // Later bindings win, so Enter does something else in a menu.
     cx.bind_keys([
+        binding("up", Previous, Some("Settings"), cx),
+        binding("down", Next, Some("Settings"), cx),
+        binding("ctrl-p", Previous, Some("Settings"), cx),
+        binding("ctrl-n", Next, Some("Settings"), cx),
+        binding("enter", Confirm, Some("Settings"), cx),
         binding("enter", Confirm, Some("Menu"), cx),
         binding("enter", Confirm, Some("Menu > TextField"), cx),
         binding("enter", Confirm, Some("Dialog"), cx),
@@ -107,7 +113,7 @@ pub fn bind_keys(cx: &mut App) {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
     History,
-    Settings,
+    Settings(Tab),
 }
 
 struct Toast {
@@ -224,7 +230,7 @@ impl MainWindow {
             _subscriptions: subscriptions,
         };
         this.find(None, window, cx);
-        if page == Page::Settings {
+        if page != Page::History {
             window.focus(&this.focus, cx);
         }
         this
@@ -359,6 +365,8 @@ impl MainWindow {
     fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         if self.overlay.is_some() {
             self.step_in_overlay(by, cx);
+        } else if let Page::Settings(tab) = self.page {
+            self.go_to(Page::Settings(tab.step(by)), window, cx);
         } else if let Some(last) = self.hits.len().checked_sub(1) {
             let index = self.selected.saturating_add_signed(by).min(last);
             self.pick(index, window, cx);
@@ -667,7 +675,7 @@ impl MainWindow {
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.overlay.is_some() {
             self.close_overlay(window, cx);
-        } else if self.page == Page::Settings {
+        } else if self.page != Page::History {
             self.go_to(Page::History, window, cx);
         } else if self.enlarged {
             self.enlarged = false;
@@ -794,10 +802,14 @@ impl Render for MainWindow {
             .update(cx, |preview, cx| preview.set_covered(covered, cx));
         let page = match self.page {
             Page::History => self.render_history(window, cx).into_any_element(),
-            Page::Settings => self.render_settings(window, cx).into_any_element(),
+            Page::Settings(tab) => self.render_settings(tab, cx).into_any_element(),
         };
         let content = div()
-            .key_context("Magpie")
+            .key_context(match self.page {
+                Page::History => "Magpie",
+                // The keyboard is with the window itself there.
+                Page::Settings(_) => "Magpie Settings",
+            })
             .track_focus(&self.focus)
             .size_full()
             .relative()
@@ -846,7 +858,7 @@ impl Render for MainWindow {
             }))
             .on_action(cx.listener(|this, _: &Close, window, cx| this.close(window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
-                this.go_to(Page::Settings, window, cx);
+                this.go_to(Page::Settings(Tab::General), window, cx);
             }))
             .on_action(cx.listener(|_, _: &CloseWindow, window, cx| app::close(window, cx)))
             .on_modifiers_changed(cx.listener(|this, event, _, cx| {

@@ -82,6 +82,7 @@ strings! {
     delete: "删除", "Delete";
     clear_all: "清空全部历史", "Clear All History";
     actions: "操作", "Actions";
+    filter: "筛选", "Filter";
     paused: "已暂停记录", "Recording paused";
     settings: "设置", "Settings";
     search_actions: "搜索操作…", "Search actions…";
@@ -157,6 +158,11 @@ strings! {
     history: "历史记录", "History";
     privacy: "隐私", "Privacy";
     data: "数据", "Data";
+    about: "关于", "About";
+    version: "版本", "Version";
+    repository: "开源仓库", "Source code";
+    license: "许可证", "License";
+    shortcuts: "快捷键", "Shortcuts";
     shortcut: "唤起窗口", "Toggle window";
     shortcut_hint: "在任意应用中打开或隐藏 Magpie", "Show or hide Magpie from any app";
     shortcut_recording: "按下新的快捷键…", "Press the new shortcut…";
@@ -169,8 +175,8 @@ strings! {
     tray_icon: "显示菜单栏图标", "Show menu bar icon";
     tray_icon_hint: "隐藏后请用快捷键打开", "When hidden, use the shortcut";
     double_click: "双击条目", "Double-click an entry";
-    double_click_paste: "直接粘贴", "Pastes it";
-    double_click_copy: "仅复制", "Copies it";
+    double_click_paste: "直接粘贴", "Paste";
+    double_click_copy: "仅复制", "Copy";
     language: "语言", "Language";
     theme: "主题", "Theme";
     theme_system: "自动", "System";
@@ -194,11 +200,13 @@ strings! {
     export_hint: "保存为 JSON 文件", "Save as a JSON file";
     import: "导入历史记录", "Import history";
     import_hint: "自动跳过重复的记录", "Skips duplicates";
+    clear_history: "清空历史记录", "Clear history";
+    clear_button: "清空…", "Clear…";
     clear_hint: "已置顶的记录会保留", "Pinned entries are kept";
     exported: "已导出 {} 条记录", "Exported {} entries";
     imported: "已导入 {} 条新记录", "Imported {} new entries";
     imported_partly: "已导入 {} 条新记录，跳过 {} 条损坏的记录", "Imported {} new entries, skipped {} damaged ones";
-    tagline: "快速、克制的剪贴板管理器", "A fast, quiet clipboard manager";
+    tagline: "简约的剪贴板", "A simple clipboard";
 
     // Tray menu
     tray_toggle: "打开/隐藏 Magpie", "Show / Hide Magpie";

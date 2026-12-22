@@ -1,4 +1,4 @@
-use gpui::{App, Global, Hsla, WindowAppearance, WindowBackgroundAppearance};
+use gpui::{App, Global, Hsla, WindowAppearance, WindowBackgroundAppearance, hsla};
 
 use crate::color::Color;
 use crate::settings::{Accent, Appearance, Settings};
@@ -29,18 +29,19 @@ pub struct Theme {
 
 impl Global for Theme {}
 
-/// The desktop shines through where the system blurs it.
-pub const BACKGROUND: WindowBackgroundAppearance = if cfg!(target_os = "macos") {
-    WindowBackgroundAppearance::Blurred
-} else if cfg!(target_os = "windows") {
-    WindowBackgroundAppearance::MicaAltBackdrop
-} else {
+pub const BACKGROUND: WindowBackgroundAppearance = if cfg!(target_os = "linux") {
     // For the round corners and the shadow, which Magpie draws itself.
     WindowBackgroundAppearance::Transparent
+} else {
+    WindowBackgroundAppearance::Opaque
 };
 
 fn oklch(lightness: f32, chroma: f32, hue: f32, alpha: f32) -> Hsla {
     Color::from_oklch(lightness, chroma, hue, alpha).into()
+}
+
+fn gray(level: u8) -> Hsla {
+    hsla(0., 0., f32::from(level) / 255., 1.)
 }
 
 fn hue(accent: Accent) -> f32 {
@@ -64,28 +65,22 @@ pub fn accent_color(accent: Accent, dark: bool) -> Hsla {
 }
 
 impl Theme {
-    fn new(dark: bool, accent: Accent) -> Self {
-        let glass = |alpha: f32| {
-            if matches!(BACKGROUND, WindowBackgroundAppearance::Transparent) {
-                1.
-            } else {
-                alpha
-            }
-        };
+    pub fn new(dark: bool, accent: Accent) -> Self {
         let tint = accent_color(accent, dark);
         if dark {
             let ink = |alpha| oklch(1., 0., 0., alpha);
             Self {
                 dark,
-                background: oklch(0.19, 0.006, 265., glass(0.85)),
-                footer: oklch(0.15, 0.006, 265., 0.45),
-                raised: ink(0.045),
-                menu: oklch(0.245, 0.007, 265., 1.),
+                background: gray(0x1f),
+                footer: gray(0x19),
+                // This comes out as #2a2a2a.
+                raised: ink(0.05),
+                menu: gray(0x28),
                 key: ink(0.09),
                 hover: ink(0.05),
                 active: ink(0.11),
                 text: ink(0.93),
-                secondary: ink(0.62),
+                secondary: ink(0.6),
                 tertiary: ink(0.42),
                 accent: tint,
                 on_accent: oklch(1., 0., 0., 1.),
@@ -95,25 +90,26 @@ impl Theme {
                 border: ink(0.09),
             }
         } else {
-            let ink = |alpha| oklch(0.16, 0.01, 265., alpha);
+            let ink = |alpha| hsla(0., 0., 0., alpha);
             Self {
                 dark,
-                background: oklch(0.975, 0.003, 265., glass(0.82)),
-                footer: oklch(0.93, 0.005, 265., 0.45),
-                raised: ink(0.04),
-                menu: oklch(0.99, 0.002, 265., 1.),
+                background: gray(0xff),
+                footer: gray(0xff),
+                // This comes out as #f3f3f3, and what is active as #e5e5e5.
+                raised: ink(0.047),
+                menu: gray(0xff),
                 key: ink(0.07),
-                hover: ink(0.045),
-                active: ink(0.09),
-                text: ink(0.94),
-                secondary: ink(0.64),
-                tertiary: ink(0.46),
+                hover: ink(0.04),
+                active: ink(0.102),
+                text: ink(0.902),
+                secondary: ink(0.6),
+                tertiary: ink(0.53),
                 accent: tint,
                 on_accent: oklch(1., 0., 0., 1.),
                 selection: tint.opacity(0.28),
                 mark: tint.opacity(0.2),
                 danger: oklch(0.56, 0.21, 25., 1.),
-                border: ink(0.1),
+                border: ink(0.095),
             }
         }
     }

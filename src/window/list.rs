@@ -11,7 +11,7 @@ use gpui::{
 };
 use lucide_icons::Icon;
 
-use super::{MainWindow, Page, corner, drags_window};
+use super::{MainWindow, Page, Tab, corner, drags_window};
 use crate::app::{logo, magpie, strings, target_name};
 use crate::color::Color;
 use crate::commands::Command;
@@ -288,10 +288,6 @@ impl MainWindow {
             div().child(StyledText::new(title).with_highlights(highlights))
         };
         let badge = (self.badges && index < 9).then(|| cap(format!("{}", index + 1), &theme));
-        let source = match (&badge, &entry.app) {
-            (None, Some(app)) => self.render_app(app.id.clone(), window, cx),
-            _ => None,
-        };
         keeps_focus(div().id(("entry", entry.id as u64)))
             .w_full()
             .h(px(ROW_HEIGHT))
@@ -307,7 +303,6 @@ impl MainWindow {
             .when(entry.pinned.is_some(), |this| {
                 this.child(icon(Icon::Pin, 11., theme.tertiary))
             })
-            .children(source)
             .children(badge)
             .on_click(
                 cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
@@ -328,28 +323,6 @@ impl MainWindow {
                 }),
             )
             .into_any_element()
-    }
-
-    fn render_app(
-        &self,
-        id: SharedString,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let edge = (15. * window.scale_factor()) as u32;
-        let picture = self
-            .images
-            .update(cx, |images, cx| images.get(Source::App(id), edge, cx));
-        let Loaded::Ready(picture) = picture else {
-            return None;
-        };
-        Some(
-            img(picture.image)
-                .size(px(15.))
-                .flex_none()
-                .opacity(0.8)
-                .into_any_element(),
-        )
     }
 
     /// What stands for the entry: its own picture or color, or the icon of its
@@ -419,9 +392,10 @@ impl MainWindow {
                 .gap(px(7.))
                 .rounded(px(7.))
                 .hover(|this| this.bg(theme.hover))
-                .child(label)
+                .child(div().min_w_0().max_w(px(220.)).truncate().child(label))
                 .child(key_caps(keys, &theme))
         };
+        let divider = || div().w(px(1.)).h(px(14.)).flex_none().bg(theme.border);
         drags_window(div())
             .h(px(42.))
             .flex_none()
@@ -449,7 +423,9 @@ impl MainWindow {
                     .font_weight(FontWeight::MEDIUM)
                     .child(img(logo()).size(px(20.)).flex_none())
                     .child("Magpie")
-                    .on_click(cx.listener(|this, _, window, cx| this.show_about(window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.go_to(Page::Settings(Tab::About), window, cx);
+                    })),
             )
             .when(paused, |this| {
                 this.child(
@@ -476,14 +452,20 @@ impl MainWindow {
                             this.run(Command::Paste, window, cx);
                         })),
                 )
-                .child(div().w(px(1.)).h(px(14.)).bg(theme.border))
+                .child(divider())
                 .child(
                     action("actions", strings.actions.into(), "secondary-k").on_click(
                         cx.listener(|this, _, window, cx| this.toggle_actions(window, cx)),
                     ),
                 )
-                .child(div().w(px(1.)).h(px(14.)).bg(theme.border))
+                .child(divider())
             })
+            // Also without entries, as it is the way back to all of them.
+            .child(
+                action("show-filter", strings.filter.into(), "secondary-f")
+                    .on_click(cx.listener(|this, _, window, cx| this.toggle_filter(window, cx))),
+            )
+            .child(divider())
             .child(
                 keeps_focus(div().id("settings"))
                     .size(px(28.))
@@ -494,7 +476,7 @@ impl MainWindow {
                     .hover(|this| this.bg(theme.hover))
                     .child(icon(Icon::Settings, 15., theme.secondary))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.go_to(Page::Settings, window, cx);
+                        this.go_to(Page::Settings(Tab::General), window, cx);
                     })),
             )
     }

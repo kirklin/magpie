@@ -31,7 +31,7 @@ use crate::store::{Contents, Detail, Imported, Kind, Store};
 use crate::strings::{Strings, fill};
 use crate::theme::{self, Theme};
 use crate::tray::{Event, Labels, Tray};
-use crate::window::{MainWindow, Page};
+use crate::window::{MainWindow, Page, Tab};
 
 const SIZE: (f32, f32) = (880., 580.);
 const SMALLEST: (f32, f32) = (720., 440.);
@@ -189,10 +189,10 @@ fn handle(event: Event, cx: &mut App) {
         Event::OpenSettings => {
             if let Some(window) = magpie(cx).window {
                 let _ = window.update(cx, |main, window, cx| {
-                    main.go_to(Page::Settings, window, cx);
+                    main.go_to(Page::Settings(Tab::General), window, cx);
                 });
             } else {
-                open(Page::Settings, cx);
+                open(Page::Settings(Tab::General), cx);
             }
         }
         Event::Quit => cx.quit(),
@@ -534,7 +534,7 @@ pub fn export(window: &mut Window, cx: &mut App) {
     let strings = strings(cx);
     let store = magpie(cx).library.read(cx).store.clone();
     let name = format!("Magpie {}.json", chrono::Local::now().format("%Y-%m-%d"));
-    with_dialog(Page::Settings, window, cx, async move |cx| {
+    with_dialog(Page::Settings(Tab::History), window, cx, async move |cx| {
         let path = cx.update(|cx| cx.prompt_for_new_path(&downloads(), Some(&name)));
         let Some(path) = path.await?? else {
             return Ok(None);
@@ -549,7 +549,7 @@ pub fn export(window: &mut Window, cx: &mut App) {
 pub fn import(window: &mut Window, cx: &mut App) {
     let strings = strings(cx);
     let library = magpie(cx).library.clone();
-    with_dialog(Page::Settings, window, cx, async move |cx| {
+    with_dialog(Page::Settings(Tab::History), window, cx, async move |cx| {
         let paths = cx.update(|cx| {
             cx.prompt_for_paths(PathPromptOptions {
                 files: true,

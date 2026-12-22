@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
 use gpui::{
-    AnyWindowHandle, Modifiers, MouseButton, ScrollDelta, ScrollEvent, VisualTestAppContext,
-    WindowBackgroundAppearance, point, px, size,
+    AnyWindowHandle, Modifiers, MouseButton, ScrollDelta, ScrollEvent, VisualTestAppContext, point,
+    px, size,
 };
 use image::RgbaImage;
 
@@ -21,8 +21,7 @@ use crate::app::{self, magpie};
 use crate::platform::{self, PasteError, Platform, Target};
 use crate::settings::Appearance;
 use crate::store::{App, Contents, Copied};
-use crate::theme::theme;
-use crate::window::{MainWindow, Page};
+use crate::window::{MainWindow, Page, Tab};
 
 /// The real platform, except for what would disturb the user.
 struct Quiet(Arc<dyn Platform>);
@@ -137,7 +136,7 @@ impl Shots {
                 self.cx
                     .update_window(window, |_, window, _| window.remove_window())?;
             }
-            "settings" => self.open(Page::Settings)?,
+            "settings" => self.open(Page::Settings(Tab::General))?,
             "dark" | "light" => self.cx.update(|cx| {
                 let appearance = if step == "dark" {
                     Appearance::Dark
@@ -216,9 +215,6 @@ impl Shots {
                 gpui::AppContext::new(cx, |cx| MainWindow::new(page, window, cx))
             })?;
         self.window = Some(window.into());
-        self.cx.update_window(window.into(), |_, window, _| {
-            window.set_background_appearance(WindowBackgroundAppearance::Transparent);
-        })?;
         Ok(())
     }
 
@@ -232,22 +228,7 @@ impl Shots {
     fn save(&mut self, path: &Path) -> Result<()> {
         let window = self.window()?;
         self.draw(window)?;
-        let mut image = self.cx.capture_screenshot(window)?;
-        // The window is translucent; this stands in for the blurred desktop.
-        let backdrop = self.cx.update(|cx| {
-            if theme(cx).dark {
-                [38., 40., 52.]
-            } else {
-                [226., 230., 240.]
-            }
-        });
-        for pixel in image.pixels_mut() {
-            let alpha = f32::from(pixel.0[3]) / 255.;
-            for (channel, behind) in pixel.0.iter_mut().zip(backdrop) {
-                *channel = (f32::from(*channel) + behind * (1. - alpha)).min(255.) as u8;
-            }
-            pixel.0[3] = 255;
-        }
+        let image = self.cx.capture_screenshot(window)?;
         image.save(path)?;
         println!("{}", path.display());
         Ok(())
