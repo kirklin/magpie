@@ -4,18 +4,11 @@ on:
   pull_request:
 
 jobs:
-  build:
+  test:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos-latest
-            args: ""
-          - platform: windows-latest
-            args: ""
-          - platform: ubuntu-22.04
-            args: ""
-
+        platform: [macos-latest, windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v6
@@ -24,46 +17,22 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
+          sudo apt-get install -y libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          components: clippy
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ./src-tauri -> target
 
-      - name: Install dependencies
-        run: pnpm install
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Frontend tests
-        run: pnpm test
+      - name: Tests
+        run: cargo test --locked
 
-      - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
-
-      - name: Check generated bindings are up to date
-        shell: bash
-        run: |
-          # The Rust test run regenerates src/bindings.ts (export_typescript_bindings)
-          # indented with tabs; eslint gives it the committed formatting. A diff
-          # after that means a Rust IPC type changed without regenerating the bindings.
-          pnpm exec eslint --fix src/bindings.ts
-          git diff --exit-code src/bindings.ts \
-            || (echo "::error::src/bindings.ts is stale — run 'cargo test export_typescript_bindings', then 'pnpm exec eslint --fix src/bindings.ts', and commit the result" && exit 1)
-
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
-        with:
-          args: ${{ matrix.args }}
+      # Optimized builds compile the shaders on Windows, which others skip.
+      - name: Build
+        run: cargo build --locked --release

@@ -5,12 +5,19 @@
 <h1 align="center">Magpie</h1>
 
 <p align="center">
-  一个基于 Tauri、React 和 Rust 构建的快速、现代的剪贴板管理器。
+  快速的剪贴板管理器，支持 macOS、Windows 和 Linux，用 Rust 和 <a href="https://gpui.rs">GPUI</a> 编写。
 </p>
 
 <p align="center">
   <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
+
+## 功能
+
+- **留住复制过的内容：** 带格式的文本、代码、链接、颜色、图片和文件。密码管理器标记为机密的内容不会记录，你排除的应用也不会记录。
+- **快速找回：** 最相关的排在最前。关键词不分先后，支持拼音和首字母，也可以按标识符各单词的首字母、应用或类型查找。
+- **预览清楚：** 代码高亮、JSON 格式化、Markdown 渲染、表格、链接参数和二维码、文件夹、文本文件。在 macOS 上还能预览 Quick Look 支持的所有文件，例如 PDF、视频和字体。
+- **粘贴回原处：** 按 <kbd>↵</kbd> 直接粘贴到刚才的应用，可以带格式，也可以不带。其他操作都在 <kbd>⌘</kbd><kbd>K</kbd> 或 <kbd>Ctrl</kbd><kbd>K</kbd> 里。
 
 ## 安装
 
@@ -32,17 +39,17 @@ brew upgrade --cask magpie
 
 从 [最新 release](https://github.com/kirklin/magpie/releases/latest) 下载对应系统的文件：
 
-| 系统                       | 文件                                                               |
-| -------------------------- | ------------------------------------------------------------------ |
-| macOS，Apple Silicon       | `Magpie_<版本>_aarch64.dmg`                                        |
-| macOS，Intel               | `Magpie_<版本>_x64.dmg`                                            |
-| Windows，x64               | `Magpie_<版本>_x64-setup.exe` 或 `Magpie_<版本>_x64_en-US.msi`     |
-| Windows，ARM64             | `Magpie_<版本>_arm64-setup.exe` 或 `Magpie_<版本>_arm64_en-US.msi` |
-| Debian、Ubuntu             | `Magpie_<版本>_amd64.deb` 或 `Magpie_<版本>_arm64.deb`             |
-| Fedora 等使用 RPM 的发行版 | `Magpie-<版本>-1.x86_64.rpm` 或 `Magpie-<版本>-1.aarch64.rpm`      |
-| 任意 Linux 发行版          | `Magpie_<版本>_amd64.AppImage` 或 `Magpie_<版本>_aarch64.AppImage` |
+| 系统                       | 文件                                                                |
+| -------------------------- | ------------------------------------------------------------------- |
+| macOS 13+，Apple Silicon   | `Magpie_<版本>_aarch64.dmg`                                         |
+| macOS 13+，Intel           | `Magpie_<版本>_x64.dmg`                                             |
+| Windows，x64               | `magpie_<版本>_x64-setup.exe` 或 `magpie_<版本>_x64_en-US.msi`      |
+| Windows，ARM64             | `magpie_<版本>_arm64-setup.exe`                                  |
+| Debian、Ubuntu             | `magpie_<版本>_amd64.deb` 或 `magpie_<版本>_arm64.deb`              |
+| Fedora 等使用 RPM 的发行版 | `magpie-<版本>-1.x86_64.rpm` 或 `magpie-<版本>-1.aarch64.rpm`       |
+| 任意 Linux 发行版          | `magpie_<版本>_x86_64.AppImage` 或 `magpie_<版本>_aarch64.AppImage` |
 
-> Windows 安装包暂时没有代码签名，第一次运行时 SmartScreen 可能会拦截，点"更多信息"，再点"仍要运行"即可。Windows 10 上如果没有 WebView2 运行时，安装程序会自动下载。
+> Windows 安装包暂时没有代码签名，第一次运行时 SmartScreen 可能会拦截，点"更多信息"，再点"仍要运行"即可。Linux 版用 Vulkan 绘制界面，需要显卡驱动支持，并要求 glibc 2.39 或更新，例如 Ubuntu 24.04、Debian 13、Fedora 40。
 
 ## 打开 Magpie
 
@@ -62,9 +69,26 @@ Magpie 支持 X11 和 Wayland。Wayland 把全局快捷键和向其他应用输�
 
 如果某个桌面完全没有提供向其他应用粘贴的途径，Magpie 会把选中的记录放到剪贴板上，由你自己按 <kbd>Ctrl</kbd><kbd>V</kbd> 粘贴。
 
+Wayland 下的 KDE 和 GNOME 不告诉应用窗口属于谁，所以在这两个桌面上记录不带来源应用，也不能按应用排除。密码管理器标记为机密的内容仍然不会记录。
+
 托盘图标需要桌面带有系统托盘。GNOME 只有装了 AppIndicator 扩展才会显示托盘图标，Ubuntu 已经自带这个扩展；其他 GNOME 发行版上请用快捷键打开 Magpie。
 
-平铺式合成器会像对待其他窗口一样平铺 Magpie 的窗口。想让它保持浮动，给应用标识 `magpie` 加一条规则，例如 Sway 写 `for_window [app_id="magpie"] floating enable`。
+平铺式合成器会像对待其他窗口一样平铺 Magpie 的窗口。想让它保持浮动，给应用标识 `com.magpie.clipboard` 加一条规则，例如 Sway 写 `for_window [app_id="com.magpie.clipboard"] floating enable`。
+
+## 开发
+
+需要稳定版 Rust 工具链，Linux 上还需要 [ci.yml](./.github/workflows/ci.yml) 里列出的软件包。
+
+```bash
+cargo run
+cargo test
+```
+
+把 `MAGPIE_DATA` 设为一个文件夹，开发版就不会动到你自己的历史记录。应用和安装包用 [`cargo-packager`](https://github.com/crabnebula-dev/cargo-packager) 构建，输出到 `target/packages`：
+
+```bash
+cargo packager --release
+```
 
 ## 许可证
 

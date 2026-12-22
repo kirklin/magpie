@@ -1,0 +1,3 @@
+# Windows does not come with the Visual C++ runtime, so Magpie brings it along.
+[target.'cfg(target_env = "msvc")']
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -5,12 +5,19 @@
 <h1 align="center">Magpie</h1>
 
 <p align="center">
-  A fast, modern clipboard manager built with Tauri, React, and Rust.
+  A fast clipboard manager for macOS, Windows and Linux, written in Rust with <a href="https://gpui.rs">GPUI</a>.
 </p>
 
 <p align="center">
   <a href="./README.md">English</a> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
+
+## What it does
+
+- **Keeps what you copy:** text with its formatting, code, links, colors, images and files. What password managers mark as confidential is never recorded, and neither is anything from the apps you exclude.
+- **Finds it again:** the best matches first, by words in any order, by pinyin and its initials, by the first letters of identifiers, by app or by kind.
+- **Shows it properly:** highlighted code, formatted JSON, rendered Markdown, tables, link parameters and QR codes, folders, text files, and on macOS everything Quick Look can open, such as PDFs, videos and fonts.
+- **Puts it where you were:** <kbd>↵</kbd> pastes into the app you came from, with or without formatting. <kbd>⌘</kbd><kbd>K</kbd> or <kbd>Ctrl</kbd><kbd>K</kbd> shows everything else.
 
 ## Installation
 
@@ -32,17 +39,17 @@ brew upgrade --cask magpie
 
 Grab the file for your system from the [latest release](https://github.com/kirklin/magpie/releases/latest):
 
-| System                                   | File                                                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------ |
-| macOS, Apple Silicon                     | `Magpie_<version>_aarch64.dmg`                                           |
-| macOS, Intel                             | `Magpie_<version>_x64.dmg`                                               |
-| Windows, x64                             | `Magpie_<version>_x64-setup.exe` or `Magpie_<version>_x64_en-US.msi`     |
-| Windows, ARM64                           | `Magpie_<version>_arm64-setup.exe` or `Magpie_<version>_arm64_en-US.msi` |
-| Debian, Ubuntu                           | `Magpie_<version>_amd64.deb` or `Magpie_<version>_arm64.deb`             |
-| Fedora and other RPM-based distributions | `Magpie-<version>-1.x86_64.rpm` or `Magpie-<version>-1.aarch64.rpm`      |
-| Any Linux distribution                   | `Magpie_<version>_amd64.AppImage` or `Magpie_<version>_aarch64.AppImage` |
+| System                                   | File                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------- |
+| macOS 13 or later, Apple Silicon         | `Magpie_<version>_aarch64.dmg`                                            |
+| macOS 13 or later, Intel                 | `Magpie_<version>_x64.dmg`                                                |
+| Windows, x64                             | `magpie_<version>_x64-setup.exe` or `magpie_<version>_x64_en-US.msi`      |
+| Windows, ARM64                           | `magpie_<version>_arm64-setup.exe`                                        |
+| Debian, Ubuntu                           | `magpie_<version>_amd64.deb` or `magpie_<version>_arm64.deb`              |
+| Fedora and other RPM-based distributions | `magpie-<version>-1.x86_64.rpm` or `magpie-<version>-1.aarch64.rpm`       |
+| Any Linux distribution                   | `magpie_<version>_x86_64.AppImage` or `magpie_<version>_aarch64.AppImage` |
 
-> The Windows installers aren't code-signed yet, so SmartScreen may block the first launch: choose "More info", then "Run anyway". On Windows 10 without the WebView2 runtime, the installer downloads it.
+> The Windows installers aren't code-signed yet, so SmartScreen may block the first launch: choose "More info", then "Run anyway". On Linux, Magpie draws with Vulkan, so the driver of your graphics card has to support it, and it needs glibc 2.39 or newer, as in Ubuntu 24.04, Debian 13 and Fedora 40.
 
 ## Opening Magpie
 
@@ -62,9 +69,26 @@ Magpie runs on X11 and Wayland. Wayland leaves global shortcuts and typing into 
 
 Where a desktop offers no way to paste into other apps, Magpie puts the entry on the clipboard and you paste it with <kbd>Ctrl</kbd><kbd>V</kbd>.
 
+On Wayland, KDE and GNOME don't tell applications whose window is in front. Entries there come without the app they were copied from, and apps can't be ignored. Content that password managers mark as confidential is still never recorded.
+
 The tray icon needs a desktop with a system tray. GNOME shows it only with the AppIndicator extension, which Ubuntu includes; elsewhere on GNOME, open Magpie with the shortcut.
 
-Tiling compositors tile Magpie's window like any other. To keep it floating, add a rule for the app id `magpie`, for example `for_window [app_id="magpie"] floating enable` in Sway.
+Tiling compositors tile Magpie's window like any other. To keep it floating, add a rule for the app id `com.magpie.clipboard`, for example `for_window [app_id="com.magpie.clipboard"] floating enable` in Sway.
+
+## Development
+
+Magpie needs a stable Rust toolchain, and on Linux the packages listed in [ci.yml](./.github/workflows/ci.yml).
+
+```bash
+cargo run
+cargo test
+```
+
+Set `MAGPIE_DATA` to a folder to keep a development build away from your own history. [`cargo-packager`](https://github.com/crabnebula-dev/cargo-packager) builds the app and the installers into `target/packages`:
+
+```bash
+cargo packager --release
+```
 
 ## License
 

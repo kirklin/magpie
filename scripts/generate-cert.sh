@@ -30,8 +30,12 @@ openssl req -new -x509 \
   -addext "keyUsage=critical,digitalSignature" \
   -addext "extendedKeyUsage=codeSigning"
 
-# Package as .p12 (PKCS12)
-openssl pkcs12 -export \
+# Package as .p12 (PKCS12). macOS does not read what OpenSSL 3 writes by default.
+LEGACY=""
+if openssl version | grep -q "^OpenSSL [3-9]"; then
+  LEGACY="-legacy"
+fi
+openssl pkcs12 -export ${LEGACY} \
   -out magpie-codesign.p12 \
   -inkey "${OUT_DIR}/key.pem" \
   -in "${OUT_DIR}/cert.pem" \
@@ -49,8 +53,9 @@ echo "1. Base64 encode the certificate:"
 echo "   base64 -i magpie-codesign.p12 | pbcopy"
 echo ""
 echo "2. Add GitHub Secrets (Settings → Secrets → Actions):"
-echo "   APPLE_CERTIFICATE         = (paste the base64 from step 1)"
+echo "   APPLE_CERTIFICATE          = (paste the base64 from step 1)"
 echo "   APPLE_CERTIFICATE_PASSWORD = ${CERT_PASSWORD}"
+echo "   APPLE_SIGNING_IDENTITY     = ${CERT_NAME}"
 echo ""
 echo "3. Delete the .p12 file (it's now in GitHub Secrets):"
 echo "   rm magpie-codesign.p12"

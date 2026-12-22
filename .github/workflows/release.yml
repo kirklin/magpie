@@ -1,87 +1,73 @@
 name: Release
 
+# Pushing a tag such as v0.8.0 builds the packages for every system and
+# publishes them. The release appears only once all of them have been built.
+
 on:
   push:
     tags:
       - "v*"
-  workflow_dispatch:
+
+env:
+  PACKAGER_VERSION: 0.11.8
+  RPM_VERSION: 0.21.1
 
 jobs:
-  create-release:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      release_id: ${{ steps.create-release.outputs.id }}
-    steps:
-      - id: create-release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: Magpie ${{ github.ref_name }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-
-  publish-tauri:
-    needs: create-release
-    permissions:
-      contents: write
+  build:
     strategy:
-      fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
-            args: --target aarch64-apple-darwin
-            rust-targets: aarch64-apple-darwin
-          - platform: macos-latest
-            args: --target x86_64-apple-darwin
-            rust-targets: x86_64-apple-darwin
-          - platform: windows-latest
-            args: ""
-            rust-targets: ""
-          - platform: windows-latest
-            args: --target aarch64-pc-windows-msvc
-            rust-targets: aarch64-pc-windows-msvc
-          # The oldest supported Ubuntu, so the AppImage and packages run on
+          - runner: macos-latest
+            name: macos-aarch64
+            dmg: aarch64
+          - runner: macos-15-intel
+            name: macos-x64
+            dmg: x64
+          - runner: windows-latest
+            name: windows-x64
+            formats: nsis,wix
+          # The WiX that cargo-packager brings along knows nothing of ARM.
+          - runner: windows-11-arm
+            name: windows-arm64
+            formats: nsis
+          # The oldest Ubuntu there will be runners for, so the packages run on
           # distributions with an older glibc too.
-          - platform: ubuntu-22.04
-            args: ""
-            rust-targets: ""
-          - platform: ubuntu-22.04-arm
-            args: ""
-            rust-targets: ""
-
-    runs-on: ${{ matrix.platform }}
+          - runner: ubuntu-24.04
+            name: linux-x64
+            formats: deb,appimage
+          - runner: ubuntu-24.04-arm
+            name: linux-arm64
+            formats: deb,appimage
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v6
+
+      - name: Check that the tag names the version of the package
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version' | tr -d '\r')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME but the package is at $version"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
+          sudo apt-get install -y libfontconfig-dev libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libfuse2t64 patchelf xdg-utils
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust-targets }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
-        with:
-          workspaces: ./src-tauri -> target
 
-      - name: Install dependencies
-        run: pnpm install
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked --version ${{ env.PACKAGER_VERSION }}
 
       - name: Import Code Signing Certificate
         if: runner.os == 'macOS'
@@ -125,18 +111,71 @@ jobs:
 
           echo "✅ Certificate imported successfully"
 
-      - name: Build and release Tauri app
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Override signing identity when certificate is available
-          # Falls back to ad-hoc ("-") when not set
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '' }}
-        with:
-          releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: ${{ matrix.args }}
+      - name: Build Magpie.app
+        if: runner.os == 'macOS'
+        run: cargo packager --release --formats app
 
-    # The Homebrew cask is bumped by a self-updating workflow that lives in the
-    # tap repo (kirklin/homebrew-tap → .github/workflows/update-magpie.yml), so
-    # no cross-repo token is needed here. Trigger it after releasing, or let its
-    # schedule pick the new release up automatically.
+      # Keeps the permission to paste when Magpie is updated.
+      - name: Sign with the certificate
+        if: runner.os == 'macOS' && env.IDENTITY != ''
+        env:
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: codesign --force --options runtime --sign "$IDENTITY" target/packages/Magpie.app
+
+      - name: Build the disk image
+        if: runner.os == 'macOS'
+        env:
+          ARCH: ${{ matrix.dmg }}
+        run: |
+          mkdir image
+          ditto target/packages/Magpie.app image/Magpie.app
+          codesign --verify --strict image/Magpie.app
+          ln -s /Applications image/Applications
+          # hdiutil now and then finds the volume busy on hosted runners.
+          for attempt in 1 2 3; do
+            hdiutil create -volname Magpie -srcfolder image -format UDZO -ov "target/packages/Magpie_${VERSION}_${ARCH}.dmg" && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 5
+          done
+
+      - name: Build the packages
+        if: runner.os != 'macOS'
+        run: cargo packager --release --formats ${{ matrix.formats }}
+
+      - name: Build the RPM package
+        if: runner.os == 'Linux'
+        run: |
+          cargo install cargo-generate-rpm --locked --version ${{ env.RPM_VERSION }}
+          cargo generate-rpm --output target/packages/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            target/packages/*.dmg
+            target/packages/*.exe
+            target/packages/*.msi
+            target/packages/*.deb
+            target/packages/*.rpm
+            target/packages/*.AppImage
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" packages/* --verify-tag --title "Magpie $GITHUB_REF_NAME" --generate-notes
+
+  # The Homebrew cask follows from the tap (kirklin/homebrew-tap,
+  # .github/workflows/update-magpie.yml), which looks for new releases itself.
