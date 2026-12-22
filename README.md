@@ -68,4 +68,4 @@ Tiling compositors tile Magpie's window like any other. To keep it floating, add
 
 ## License
 
-Licensed under the [GPL-3.0](./LICENSE) license · © 2026 [Kirk Lin](https://github.com/kirklin)
+Licensed under the [AGPL-3.0](./LICENSE) license · © 2026 [Kirk Lin](https://github.com/kirklin)

@@ -68,4 +68,4 @@ Magpie 支持 X11 和 Wayland。Wayland 把全局快捷键和向其他应用输�
 
 ## 许可证
 
-基于 [GPL-3.0](./LICENSE) 许可证开源 · © 2026 [Kirk Lin](https://github.com/kirklin)
+基于 [AGPL-3.0](./LICENSE) 许可证开源 · © 2026 [Kirk Lin](https://github.com/kirklin)
