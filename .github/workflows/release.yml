@@ -15,6 +15,8 @@ env:
 jobs:
   build:
     strategy:
+      # One run shows everything that is broken.
+      fail-fast: false
       matrix:
         include:
           - runner: macos-latest
@@ -137,6 +139,16 @@ jobs:
             [ "$attempt" -lt 3 ] || exit 1
             sleep 5
           done
+
+      # cargo-packager downloads this without letting everyone run it, which
+      # appimagetool refuses to package. It keeps a file that is there already.
+      - name: Download AppRun
+        if: runner.os == 'Linux'
+        run: |
+          tools=~/.cache/.cargo-packager/AppImage
+          mkdir -p "$tools"
+          curl -fsSL --retry 3 -o "$tools/AppRun-$(uname -m)" "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-$(uname -m)"
+          chmod 755 "$tools/AppRun-$(uname -m)"
 
       - name: Build the packages
         if: runner.os != 'macOS'
