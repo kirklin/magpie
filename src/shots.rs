@@ -18,7 +18,7 @@ use gpui::{
 use image::RgbaImage;
 
 use crate::app::{self, magpie};
-use crate::platform::{self, PasteError, Platform, Target};
+use crate::platform::{self, PasteError, Permission, Platform, Target};
 use crate::settings::Appearance;
 use crate::store::{App, Contents, Copied};
 use crate::window::{MainWindow, Page, Tab};
@@ -54,8 +54,8 @@ impl Platform for Quiet {
         false
     }
 
-    fn can_paste(&self) -> Result<(), PasteError> {
-        Err(PasteError::NotAllowed)
+    fn can_paste(&self, _: Option<&Target>) -> Result<(), PasteError> {
+        Err(PasteError::NotAllowed(Permission::Add))
     }
 
     fn paste(&self) -> Result<(), PasteError> {

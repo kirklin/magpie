@@ -274,7 +274,7 @@ impl Platform for Linux {
     }
 
     /// The portal asks for permission when something is pasted the first time.
-    fn can_paste(&self) -> Result<(), PasteError> {
+    fn can_paste(&self, _: Option<&Target>) -> Result<(), PasteError> {
         match &self.keyboard {
             Keyboard::X11(_) | Keyboard::Wayland => Ok(()),
             Keyboard::Portal(portal) => portal.is_usable(),

@@ -187,7 +187,10 @@ mod tests {
         fn activate(&self, _: &crate::platform::Target) -> bool {
             false
         }
-        fn can_paste(&self) -> Result<(), crate::platform::PasteError> {
+        fn can_paste(
+            &self,
+            _: Option<&crate::platform::Target>,
+        ) -> Result<(), crate::platform::PasteError> {
             Ok(())
         }
         fn paste(&self) -> Result<(), crate::platform::PasteError> {

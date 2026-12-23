@@ -9,7 +9,7 @@ use lucide_icons::Icon;
 
 use super::list::kind_icon;
 use super::settings::Choice;
-use super::{MainWindow, Page};
+use super::{MainWindow, Offer, Page};
 use crate::app::{magpie, strings};
 use crate::commands::{Command, GROUPS};
 use crate::preview::grouped;
@@ -696,23 +696,29 @@ impl MainWindow {
             .gap(px(8.))
             .child(icon(mark, 15., color))
             .child(div().min_w_0().child(toast.text.clone()))
-            .when(toast.deleted.is_some(), |this| {
-                this.child(
-                    keeps_focus(div().id("undo"))
-                        .ml(px(4.))
-                        .h(px(24.))
-                        .px(px(8.))
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .rounded(px(6.))
-                        .hover(|this| this.bg(theme.hover))
-                        .font_weight(FontWeight::MEDIUM)
+            .children(toast.offer.clone().map(|offer| {
+                let button = keeps_focus(div().id("offer"))
+                    .flex_none()
+                    .ml(px(4.))
+                    .h(px(24.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .rounded(px(6.))
+                    .hover(|this| this.bg(theme.hover))
+                    .font_weight(FontWeight::MEDIUM);
+                match offer {
+                    Offer::PutBack(_) => button
                         .child(strings(cx).undo)
                         .child(key_caps("secondary-z", &theme))
                         .on_click(cx.listener(|this, _, window, cx| this.undo_delete(window, cx))),
-                )
-            });
+                    Offer::OpenPermissions => button
+                        .bg(theme.key)
+                        .child(strings(cx).go_allow)
+                        .on_click(|_, window, cx| Self::open_permissions(window, cx)),
+                }
+            }));
         Some(
             div()
                 .absolute()

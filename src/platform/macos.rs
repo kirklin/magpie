@@ -1,4 +1,4 @@
-use std::ffi::c_void;
+use std::ffi::{CStr, c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::mpsc;
@@ -16,7 +16,8 @@ use objc2_app_kit::{
     NSWorkspace,
 };
 use objc2_core_foundation::{
-    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFURL, CGPoint, CGRect, CGSize,
+    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL, CGPoint,
+    CGRect, CGSize,
 };
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGColorSpace, CGContext, CGEvent, CGEventFlags, CGEventSource,
@@ -34,7 +35,7 @@ use objc2_quick_look_thumbnailing::{
     QLThumbnailGenerator, QLThumbnailRepresentation,
 };
 
-use super::{FORMATTING_LIMIT, PasteError, Platform, Target};
+use super::{FORMATTING_LIMIT, PasteError, Permission, Platform, Target};
 use crate::classify::html_to_text;
 use crate::store::{App, Contents, Copied};
 
@@ -92,6 +93,42 @@ unsafe extern "C" {
 const QWERTY_V: u16 = 9;
 /// The key to press for ⌘V.
 static PASTE_KEY: AtomicU16 = AtomicU16::new(QWERTY_V);
+
+unsafe extern "C" {
+    fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
+}
+
+/// What names the application to control when asking whether Magpie is
+/// trusted. Only macOS 27.3 and later have it.
+fn target_option() -> Option<&'static CFString> {
+    const NAME: &CStr = c"kAXTrustedCheckOptionTargetBundleIdentifier";
+    const ANY_LIBRARY: *mut c_void = -2_isize as *mut c_void;
+    // SAFETY: the name belongs to a constant string of the system.
+    unsafe {
+        dlsym(ANY_LIBRARY, NAME.as_ptr())
+            .cast::<Option<&'static CFString>>()
+            .as_ref()
+            .copied()
+            .flatten()
+    }
+}
+
+/// Whether the user lets Magpie control `target`, or anything at all. With
+/// `asks`, the system may show them a question.
+fn is_trusted(asks: bool, target: Option<(&CFString, &str)>) -> bool {
+    let asks = CFBoolean::new(asks);
+    let id = target.map(|(_, id)| CFString::from_str(id));
+    let mut keys = vec![unsafe { kAXTrustedCheckOptionPrompt }];
+    let mut values: Vec<&CFType> = vec![asks];
+    if let (Some((option, _)), Some(id)) = (target, &id) {
+        keys.push(option);
+        values.push(id);
+    }
+    let options = CFDictionary::from_slices(&keys, &values);
+    let options: *const CFDictionary<CFString, CFType> = &*options;
+    // SAFETY: the options are a dictionary of the kind this expects.
+    unsafe { AXIsProcessTrustedWithOptions(options.cast()) }
+}
 
 /// The key that types a V while ⌘ is held, which is another one on Dvorak and
 /// some Turkish keyboards.
@@ -295,19 +332,28 @@ impl Platform for Mac {
             .is_some_and(|app| app.activateWithOptions(NSApplicationActivationOptions::empty()))
     }
 
-    fn can_paste(&self) -> Result<(), PasteError> {
+    fn can_paste(&self, target: Option<&Target>) -> Result<(), PasteError> {
         // Here, because only the main thread may ask for the layout.
         PASTE_KEY.store(key_for_v().unwrap_or(QWERTY_V), Ordering::Relaxed);
-        let options = CFDictionary::from_slices(
-            &[unsafe { kAXTrustedCheckOptionPrompt }],
-            &[CFBoolean::new(true)],
-        );
-        let options: *const CFDictionary<CFString, CFBoolean> = &*options;
-        if unsafe { AXIsProcessTrustedWithOptions(options.cast()) } {
-            Ok(())
-        } else {
-            Err(PasteError::NotAllowed)
-        }
+        let app = target.and_then(|target| target.app.as_ref());
+        // Since macOS 27.3 the user allows one application after another. The
+        // keys typed into any other are dropped without a word, although
+        // Magpie counts as trusted.
+        let missing = match (app, target_option()) {
+            (Some(app), Some(option)) => {
+                if is_trusted(true, Some((option, &app.id))) {
+                    return Ok(());
+                }
+                if is_trusted(false, None) {
+                    Permission::AddTarget
+                } else {
+                    Permission::Add
+                }
+            }
+            _ if is_trusted(true, None) => return Ok(()),
+            _ => Permission::TurnOn,
+        };
+        Err(PasteError::NotAllowed(missing))
     }
 
     fn paste(&self) -> Result<(), PasteError> {
@@ -318,7 +364,7 @@ impl Platform for Mac {
                 .ok_or_else(|| PasteError::Failed(anyhow::anyhow!("cannot create a key event")))?;
             // Only ⌘, whatever else the user is still holding down.
             CGEvent::set_flags(Some(&event), CGEventFlags::MaskCommand);
-            CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+            CGEvent::post(CGEventTapLocation::SessionEventTap, Some(&event));
         }
         Ok(())
     }
@@ -399,15 +445,14 @@ impl Platform for Mac {
             let source = unsafe { CGImageSource::with_url(&url, None) }?;
             let yes = CFBoolean::new(true);
             let edge_number = CFNumber::new_i32(edge.try_into().ok()?);
-            let options: CFRetained<CFDictionary<CFString, objc2_core_foundation::CFType>> =
-                CFDictionary::from_slices(
-                    &[
-                        unsafe { kCGImageSourceCreateThumbnailFromImageAlways },
-                        unsafe { kCGImageSourceCreateThumbnailWithTransform },
-                        unsafe { kCGImageSourceThumbnailMaxPixelSize },
-                    ],
-                    &[yes.as_ref(), yes.as_ref(), edge_number.as_ref()],
-                );
+            let options: CFRetained<CFDictionary<CFString, CFType>> = CFDictionary::from_slices(
+                &[
+                    unsafe { kCGImageSourceCreateThumbnailFromImageAlways },
+                    unsafe { kCGImageSourceCreateThumbnailWithTransform },
+                    unsafe { kCGImageSourceThumbnailMaxPixelSize },
+                ],
+                &[yes.as_ref(), yes.as_ref(), edge_number.as_ref()],
+            );
             let image = unsafe { source.thumbnail_at_index(0, Some(options.as_opaque())) }?;
             pixels(&image, edge)
         })

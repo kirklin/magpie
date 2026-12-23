@@ -102,8 +102,15 @@ strings! {
     saved: "文件已保存", "File saved";
     excluded: "不再记录来自 {} 的内容", "No longer recording from {}";
     failed: "操作失败：{}", "That failed: {}";
-    need_accessibility: "内容已复制。请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 Magpie，之后就能自动粘贴。",
-        "Copied. Allow Magpie under System Settings → Privacy & Security → Accessibility and it can paste for you.";
+    allow_turn_on: "已复制。暂无法自动粘贴，需在系统设置中允许 Magpie。",
+        "Copied. To paste for you, Magpie has to be turned on in System Settings.";
+    allow_add: "已复制。暂无法自动粘贴，需在系统设置中点击「+」添加 Magpie，并允许它控制「{}」。",
+        "Copied. To paste for you, click + in System Settings, add Magpie and let it control {}.";
+    allow_target: "已复制。暂无法自动粘贴，需在系统设置中允许 Magpie 控制「{}」。",
+        "Copied. To paste for you, Magpie has to be allowed to control {} in System Settings.";
+    allow_agree: "已复制。桌面环境未允许 Magpie 模拟按键，请按 Ctrl+V 粘贴。",
+        "Copied. The desktop doesn't let Magpie type for you; press Ctrl+V to paste.";
+    go_allow: "去允许", "Open Settings";
     paste_unsupported: "这个桌面环境不允许应用模拟按键。内容已复制，请按 Ctrl+V 粘贴。",
         "This desktop doesn't let apps type for you. The content is copied; press Ctrl+V to paste.";
 

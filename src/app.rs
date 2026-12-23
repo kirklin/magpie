@@ -621,9 +621,9 @@ pub fn copy(id: i64, plain: bool, cx: &mut App) -> Result<()> {
 /// The window closes first, or takes the focus back afterwards.
 pub fn paste(keep_open: bool, window: &mut Window, cx: &mut App) -> Result<(), PasteError> {
     let magpie = magpie(cx);
-    magpie.platform.can_paste()?;
     let platform = magpie.platform.clone();
     let target = magpie.target.clone();
+    platform.can_paste(target.as_ref())?;
     let handle = keep_open.then(|| window.window_handle());
     if !keep_open {
         close(window, cx);

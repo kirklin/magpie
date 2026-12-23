@@ -201,7 +201,7 @@ impl Platform for Windows {
         unsafe { SetForegroundWindow(window) }.as_bool()
     }
 
-    fn can_paste(&self) -> Result<(), PasteError> {
+    fn can_paste(&self, _: Option<&Target>) -> Result<(), PasteError> {
         Ok(())
     }
 

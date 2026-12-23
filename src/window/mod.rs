@@ -21,7 +21,7 @@ use crate::app::{self, magpie, strings};
 use crate::commands::{self, Command, QuickPaste, Run, Subject, binding};
 use crate::images::Images;
 use crate::library::Library;
-use crate::platform::PasteError;
+use crate::platform::{PasteError, Permission};
 use crate::preview::Preview;
 use crate::search::{Hit, Query, search};
 use crate::settings::DefaultAction;
@@ -66,6 +66,8 @@ const FOCUS_RETURNS: Duration = Duration::from_millis(200);
 const TOAST_TIME: Duration = Duration::from_millis(2400);
 /// Longer, for what takes a while to read or to react to.
 const LONG_TOAST_TIME: Duration = Duration::from_secs(8);
+/// Long enough to read what to do and get to the button.
+const PERMISSION_TOAST_TIME: Duration = Duration::from_secs(12);
 
 pub fn bind_keys(cx: &mut App) {
     // The search field would otherwise take some of these for editing.
@@ -116,11 +118,17 @@ pub enum Page {
     Settings(Tab),
 }
 
+/// What the button of a toast does.
+#[derive(Clone)]
+enum Offer {
+    PutBack(Rc<Deleted>),
+    OpenPermissions,
+}
+
 struct Toast {
     text: SharedString,
     failed: bool,
-    /// What the button of the toast puts back.
-    deleted: Option<Rc<Deleted>>,
+    offer: Option<Offer>,
     id: usize,
     _expiry: Task<()>,
 }
@@ -417,7 +425,7 @@ impl MainWindow {
         &mut self,
         text: SharedString,
         failed: bool,
-        deleted: Option<Rc<Deleted>>,
+        offer: Option<Offer>,
         time: Duration,
         cx: &mut Context<Self>,
     ) {
@@ -433,7 +441,7 @@ impl MainWindow {
         self.toast = Some(Toast {
             text,
             failed,
-            deleted,
+            offer,
             id,
             _expiry: expiry,
         });
@@ -578,7 +586,8 @@ impl MainWindow {
                     .library
                     .update(cx, |library, cx| library.delete(id, cx))?;
                 let text = strings.deleted.into();
-                self.show_toast(text, false, Some(Rc::new(deleted)), LONG_TOAST_TIME, cx);
+                let offer = Offer::PutBack(Rc::new(deleted));
+                self.show_toast(text, false, Some(offer), LONG_TOAST_TIME, cx);
             }
             Command::ClearAll => self.open_clear(window, cx),
         }
@@ -605,12 +614,33 @@ impl MainWindow {
                 }
                 return Ok(());
             }
-            Err(PasteError::NotAllowed) => strings.need_accessibility,
+            Err(PasteError::NotAllowed(missing)) => {
+                let target = app::target_name(cx).unwrap_or_default();
+                let (text, offer) = match missing {
+                    Permission::TurnOn => (strings.allow_turn_on, true),
+                    Permission::Add => (strings.allow_add, true),
+                    Permission::AddTarget => (strings.allow_target, true),
+                    Permission::Agree => (strings.allow_agree, false),
+                };
+                let offer = offer.then_some(Offer::OpenPermissions);
+                let text = fill(text, &[&target]).into();
+                self.show_toast(text, true, offer, PERMISSION_TOAST_TIME, cx);
+                return Ok(());
+            }
             Err(PasteError::Unsupported) => strings.paste_unsupported,
             Err(PasteError::Failed(error)) => return Err(error).context("cannot paste"),
         };
         self.show_toast(problem.into(), true, None, LONG_TOAST_TIME, cx);
         Ok(())
+    }
+
+    /// Opens the page of the system settings where the user allows Magpie to
+    /// paste. The window would cover it.
+    fn open_permissions(window: &mut Window, cx: &mut App) {
+        cx.open_url(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+        );
+        app::close(window, cx);
     }
 
     fn quick_paste(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -657,7 +687,8 @@ impl MainWindow {
     }
 
     fn undo_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(deleted) = self.toast.as_ref().and_then(|toast| toast.deleted.clone()) else {
+        let offer = self.toast.as_ref().and_then(|toast| toast.offer.clone());
+        let Some(Offer::PutBack(deleted)) = offer else {
             cx.propagate();
             return;
         };

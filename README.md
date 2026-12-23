@@ -55,6 +55,13 @@ Grab the file for your system from the [latest release](https://github.com/kirkl
 
 The default shortcut is <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> on macOS, <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd> on Windows and <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>V</kbd> on Linux, where terminals already use <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd> to paste. The tray icon opens it too.
 
+## Pasting on macOS
+
+Magpie pastes by pressing <kbd>⌘</kbd><kbd>V</kbd> for you, which macOS allows only with your permission. Without it, entries are still copied and you paste them yourself. Magpie tells you when it is missing and opens the right page of System Settings.
+
+- **macOS 27.3 and later:** in Privacy & Security > System & App Protection Override, click <kbd>+</kbd>, add Magpie, then click "Choose Apps" and pick the apps it may paste into. Set each to "Always", or macOS keeps asking. To paste into every app, pick "Override System Protections" instead; that lets Magpie control your whole Mac, so macOS warns you first.
+- **Earlier versions:** turn Magpie on in Privacy & Security > Accessibility.
+
 ## Linux desktops
 
 Magpie runs on X11 and Wayland. Wayland leaves global shortcuts and typing into other apps to each desktop, so those two work differently from desktop to desktop:

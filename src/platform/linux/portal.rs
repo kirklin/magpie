@@ -27,6 +27,7 @@ use futures::future::{Either, select};
 use futures::{FutureExt, StreamExt};
 
 use super::{APP_ID, PasteError};
+use crate::platform::Permission;
 
 /// A connection that the portals know as Magpie's.
 async fn connect() -> Result<zbus::Connection> {
@@ -156,7 +157,7 @@ impl Keyboard {
         match *self.access.lock().expect("the access is poisoned") {
             Access::Possible => Ok(()),
             Access::Missing => Err(PasteError::Unsupported),
-            Access::Denied => Err(PasteError::NotAllowed),
+            Access::Denied => Err(PasteError::NotAllowed(Permission::Agree)),
         }
     }
 
@@ -215,7 +216,7 @@ async fn type_on_request(
             return;
         };
         let result = type_paste(portal, &mut session, remembers).await;
-        if let Err(PasteError::NotAllowed) = result {
+        if let Err(PasteError::NotAllowed(Permission::Agree)) = result {
             *access.lock().expect("the access is poisoned") = Access::Denied;
         }
         let _ = reply.send(result);
@@ -267,7 +268,9 @@ async fn open_session(
     remembers: bool,
 ) -> Result<Session<RemoteDesktop>, PasteError> {
     let failed = |error: ashpd::Error| match error {
-        ashpd::Error::Response(ResponseError::Cancelled) => PasteError::NotAllowed,
+        ashpd::Error::Response(ResponseError::Cancelled) => {
+            PasteError::NotAllowed(Permission::Agree)
+        }
         error => PasteError::Failed(error.into()),
     };
     let session = portal
@@ -298,7 +301,7 @@ async fn open_session(
         .map_err(failed)?;
     if !started.devices().contains(DeviceType::Keyboard) {
         close(&session).await;
-        return Err(PasteError::NotAllowed);
+        return Err(PasteError::NotAllowed(Permission::Agree));
     }
     // Each token works once, and each session comes with the next one.
     if let (Some(token), Some(path)) = (started.restore_token(), token_path)

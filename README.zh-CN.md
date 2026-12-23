@@ -55,6 +55,13 @@ brew upgrade --cask magpie
 
 默认快捷键在 macOS 上是 <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd>，在 Windows 上是 <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd>，在 Linux 上是 <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>V</kbd>，因为 Linux 的终端已经用 <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd> 粘贴。也可以从托盘图标打开。
 
+## 在 macOS 上粘贴
+
+Magpie 通过替你按下 <kbd>⌘</kbd><kbd>V</kbd> 来粘贴，macOS 要求先获得你的允许。没有允许时，内容仍会复制，需要你自己粘贴。缺少权限时 Magpie 会提示，并能直接打开对应的系统设置页面。
+
+- **macOS 27.3 及更新版本**：在「隐私与安全 > 系统与App保护覆盖」中点击 <kbd>+</kbd> 添加 Magpie，再点击「选取App」，选择它可以粘贴到哪些应用。每个应用都设为「始终」，否则 macOS 会反复询问。想粘贴到所有应用，可以改选「覆盖系统保护」；这会允许 Magpie 控制整台 Mac，所以 macOS 会先给出警告。
+- **更早的版本**：在「隐私与安全性 > 辅助功能」中打开 Magpie。
+
 ## Linux 桌面环境
 
 Magpie 支持 X11 和 Wayland。Wayland 把全局快捷键和向其他应用输入按键的能力交给各个桌面环境自己决定，所以这两项在不同桌面上的表现不同：

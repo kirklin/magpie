@@ -31,11 +31,28 @@ pub struct Target {
     pub window: Option<u64>,
 }
 
+/// What the user has to do before Magpie can paste for them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Permission {
+    /// Turn Magpie on in a list.
+    #[cfg_attr(not(target_os = "macos"), expect(dead_code))]
+    TurnOn,
+    /// Add Magpie to a list by hand, and choose what it may control.
+    #[cfg_attr(not(target_os = "macos"), expect(dead_code))]
+    Add,
+    /// Let Magpie, which is in the list, control this application too.
+    #[cfg_attr(not(target_os = "macos"), expect(dead_code))]
+    AddTarget,
+    /// Agree when the desktop asks. The user did not.
+    #[cfg_attr(not(target_os = "linux"), expect(dead_code))]
+    Agree,
+}
+
 #[derive(Debug)]
 pub enum PasteError {
     /// The user has to allow Magpie to type into other applications first.
     #[cfg_attr(windows, expect(dead_code))]
-    NotAllowed,
+    NotAllowed(Permission),
     /// This desktop has no way to do it.
     #[cfg_attr(not(target_os = "linux"), expect(dead_code))]
     Unsupported,
@@ -70,9 +87,10 @@ pub trait Platform: Send + Sync {
     /// Brings `target` to the front. Returns whether the system went along.
     fn activate(&self, target: &Target) -> bool;
 
-    /// Whether the user would have to allow something, or pasting is not
-    /// possible at all. May ask the user for the permission.
-    fn can_paste(&self) -> Result<(), PasteError>;
+    /// Whether the user would have to allow something before Magpie can paste
+    /// into `target`, or pasting is not possible at all. May ask the user for
+    /// the permission.
+    fn can_paste(&self, target: Option<&Target>) -> Result<(), PasteError>;
 
     /// Presses ⌘V or Ctrl+V in the focused window.
     fn paste(&self) -> Result<(), PasteError>;
