@@ -181,8 +181,10 @@ impl Preview {
     }
 
     /// Native views are always in front, so they hide while a menu is open.
-    pub fn set_covered(&mut self, covered: bool, cx: &mut Context<Self>) {
-        if self.covered != covered {
+    /// Returns whether this changed, and so whether to draw the preview again.
+    pub fn set_covered(&mut self, covered: bool, cx: &mut Context<Self>) -> bool {
+        let changed = self.covered != covered;
+        if changed {
             self.covered = covered;
             // Another page does not paint the preview, which would do this.
             #[cfg(target_os = "macos")]
@@ -191,6 +193,7 @@ impl Preview {
             }
             cx.notify();
         }
+        changed
     }
 
     pub fn show(
@@ -1170,7 +1173,7 @@ impl Table {
                     .w(width),
                 ),
             )
-            .children(scroll_thumb(&handle, &theme))
+            .child(scroll_thumb(&handle, &theme))
     }
 }
 

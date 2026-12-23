@@ -3,8 +3,8 @@
 //!
 //! `MAGPIE_DATA=folder cargo run --features shots < script` reads one step per
 //! line: `import file`, `open`, `settings`, `close`, `dark`, `light`, `keys cmd-k`,
-//! `type text`, `time count keys`, `click x y`, `move x y`, `scroll x y lines`, `wait ms`,
-//! `resize width height`, and `save file.png`.
+//! `type text`, `time count keys`, `glide count x y`, `click x y`, `move x y`,
+//! `scroll x y lines`, `wait ms`, `resize width height`, and `save file.png`.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -103,6 +103,20 @@ pub fn run() {
     std::process::exit(0);
 }
 
+fn report(line: &str, mut times: Vec<Duration>) {
+    times.sort();
+    let Some(last) = times.len().checked_sub(1) else {
+        return;
+    };
+    let at = |share: usize| times[(times.len() * share / 100).min(last)];
+    println!(
+        "{line}: {:?}, 95% within {:?}, at most {:?}",
+        at(50),
+        at(95),
+        at(100)
+    );
+}
+
 struct Shots {
     cx: VisualTestAppContext,
     window: Option<AnyWindowHandle>,
@@ -156,14 +170,26 @@ impl Shots {
                     self.draw(window)?;
                     times.push(start.elapsed());
                 }
-                times.sort();
-                let at = |share: usize| times[(times.len() * share / 100).min(times.len() - 1)];
-                println!(
-                    "{line}: {:?}, 95% within {:?}, at most {:?}",
-                    at(50),
-                    at(95),
-                    at(100)
-                );
+                report(line, times);
+            }
+            // Two fingers on a trackpad: many small steps, each of them drawn.
+            "glide" => {
+                let window = self.window()?;
+                let mut times = Vec::new();
+                for _ in 0..numbers.first().copied().unwrap_or_default() as usize {
+                    let event = ScrollEvent {
+                        position: point(at(1), at(2)),
+                        delta: ScrollDelta::Pixels(point(px(0.), px(-12.))),
+                        ..Default::default()
+                    };
+                    let start = Instant::now();
+                    self.cx.simulate_event(window, event);
+                    self.cx.update_window(window, |_, window, cx| {
+                        window.draw(cx).clear(cx);
+                    })?;
+                    times.push(start.elapsed());
+                }
+                report(line, times);
             }
             "type" => self.cx.simulate_input(self.window()?, rest),
             "click" => {

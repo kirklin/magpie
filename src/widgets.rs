@@ -3,9 +3,9 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, FontWeight,
-    Hsla, IntoElement, MouseButton, SharedString, Stateful, Window, div, ease_out_quint, hsla,
-    point, prelude::*, px,
+    Animation, AnimationExt, AnyElement, App, Bounds, BoxShadow, ClickEvent, Div, ElementId,
+    FontWeight, Hsla, IntoElement, MouseButton, ScrollHandle, SharedString, Stateful, Window,
+    canvas, div, ease_out_quint, fill, hsla, point, prelude::*, px, size,
 };
 use lucide_icons::Icon;
 
@@ -115,15 +115,22 @@ pub fn appear(element: Div, id: impl Into<ElementId>, below: f32) -> AnyElement 
         .into_any_element()
 }
 
-/// Without this, clicking takes the focus away from the search field.
+/// Without this, clicking takes the focus away from the search field. What is
+/// behind the element can still be scrolled, such as the list a row is in.
 pub fn keeps_focus<E: InteractiveElement>(element: E) -> E {
-    // Windows would otherwise move the window by the bars these are in.
     element
-        .occlude()
+        .block_mouse_except_scroll()
         .on_mouse_down(MouseButton::Left, |_, window, cx| {
             window.prevent_default();
             cx.stop_propagation();
         })
+}
+
+/// Like [`keeps_focus`], but nothing behind the element notices the mouse at
+/// all. Menus need this, and so does everything in the bars that move the
+/// window: Windows would move it instead of sending the click.
+pub fn stands_alone<E: InteractiveElement>(element: E) -> E {
+    keeps_focus(element).occlude()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -269,30 +276,36 @@ pub fn empty(
 }
 
 /// The thumb of a scroll bar over the right edge of a list, or nothing when
-/// everything is in view.
-pub fn scroll_thumb(handle: &gpui::ScrollHandle, theme: &Theme) -> Option<Div> {
-    let height = handle.bounds().size.height;
-    let hidden = handle.max_offset().y;
-    if hidden <= px(0.5) || height <= px(0.) {
-        return None;
-    }
-    let length = (height * (height / (height + hidden))).max(px(28.));
-    let scrolled = (-handle.offset().y / hidden).clamp(0., 1.);
-    Some(
-        div()
-            .absolute()
-            .right(px(2.))
-            .top((height - length) * scrolled)
-            .w(px(5.))
-            .h(length)
-            .rounded_full()
-            .bg(theme.active),
+/// everything is in view. It comes after the list, whose size and position are
+/// only known once it is laid out.
+pub fn scroll_thumb(handle: &ScrollHandle, theme: &Theme) -> impl IntoElement + use<> {
+    let (handle, color) = (handle.clone(), theme.active);
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let height = bounds.size.height;
+            let hidden = handle.max_offset().y;
+            if hidden <= px(0.5) || height <= px(0.) {
+                return;
+            }
+            let length = (height * (height / (height + hidden))).max(px(28.));
+            let scrolled = (-handle.offset().y / hidden).clamp(0., 1.);
+            let place = point(
+                bounds.right() - px(7.),
+                bounds.top() + (height - length) * scrolled,
+            );
+            let thumb = Bounds::new(place, size(px(5.), length));
+            window.paint_quad(fill(thumb, color).corner_radii(px(2.5)));
+        },
     )
+    .absolute()
+    .inset_0()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::Pixels;
 
     #[test]
     fn caps_follow_the_order_of_the_menus() {
@@ -303,5 +316,43 @@ mod tests {
         };
         assert_eq!(cap_labels("alt-secondary-c"), expected);
         assert_eq!(cap_labels("enter"), ["↵"]);
+    }
+
+    struct Rows {
+        scroll: ScrollHandle,
+        row: fn(Stateful<Div>) -> Stateful<Div>,
+    }
+
+    impl Render for Rows {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .id("rows")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .children((0..100).map(|row| (self.row)(div().id(row)).h(px(40.)).w_full()))
+        }
+    }
+
+    /// How far two fingers move a list while the pointer is over a row.
+    fn scrolled(row: fn(Stateful<Div>) -> Stateful<Div>, cx: &mut gpui::TestAppContext) -> Pixels {
+        let scroll = ScrollHandle::new();
+        let rows = Rows {
+            scroll: scroll.clone(),
+            row,
+        };
+        let (_, cx) = cx.add_window_view(|_, _| rows);
+        cx.simulate_event(gpui::ScrollEvent {
+            position: point(px(50.), px(50.)),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-30.))),
+            ..Default::default()
+        });
+        scroll.offset().y
+    }
+
+    #[gpui::test]
+    fn only_what_stands_alone_keeps_a_list_from_scrolling(cx: &mut gpui::TestAppContext) {
+        assert_eq!(scrolled(keeps_focus, cx), px(-30.));
+        assert_eq!(scrolled(stands_alone, cx), px(0.));
     }
 }

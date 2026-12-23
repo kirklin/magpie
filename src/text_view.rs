@@ -367,7 +367,7 @@ impl Render for TextView {
                     .track_scroll(&self.scroll)
                     .child(Rows { view: cx.entity() }),
             )
-            .children(scroll_thumb(&self.scroll, &theme(cx)))
+            .child(scroll_thumb(&self.scroll, &theme(cx)))
     }
 }
 

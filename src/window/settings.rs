@@ -14,7 +14,9 @@ use crate::settings::{Accent, Appearance, DefaultAction, Settings};
 use crate::shortcut::Setup;
 use crate::strings::{Language, Strings, fill};
 use crate::theme::{Theme, accent_color, theme};
-use crate::widgets::{Tone, appear, button, cap, floating, icon, keeps_focus, switch};
+use crate::widgets::{
+    Tone, appear, button, cap, floating, icon, keeps_focus, stands_alone, switch,
+};
 use crate::{login, shortcut};
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
@@ -249,7 +251,7 @@ impl MainWindow {
                             .child(strings.settings),
                     )
                     .child(
-                        keeps_focus(div().id("back"))
+                        stands_alone(div().id("back"))
                             .size(px(30.))
                             .flex()
                             .items_center()
@@ -318,7 +320,7 @@ impl MainWindow {
                         this.choose(choice, index, window, cx);
                     }))
             });
-            let menu = keeps_focus(floating(&theme))
+            let menu = stands_alone(floating(&theme))
                 .min_w(px(180.))
                 .p(px(6.))
                 .flex()

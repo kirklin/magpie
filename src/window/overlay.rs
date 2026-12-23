@@ -18,7 +18,7 @@ use crate::store::{Contents, Detail, Kind};
 use crate::strings::fill;
 use crate::text_field::{Changed, TextField, text_field};
 use crate::theme::{Theme, theme};
-use crate::widgets::{Tone, appear, button, floating, icon, keeps_focus, key_caps};
+use crate::widgets::{Tone, appear, button, floating, icon, keeps_focus, key_caps, stands_alone};
 
 pub enum Overlay {
     Filter {
@@ -425,7 +425,7 @@ impl MainWindow {
                     this.set_kind(kind, window, cx);
                 }))
         });
-        let menu = keeps_focus(floating(&theme))
+        let menu = stands_alone(floating(&theme))
             .w(px(204.))
             .p(px(6.))
             .flex()
@@ -487,7 +487,7 @@ impl MainWindow {
             }
         }
         let field = text_field(&search, strings.search_actions, Some(1), window, cx);
-        let panel = keeps_focus(floating(&theme))
+        let panel = stands_alone(floating(&theme))
             .w(px(336.))
             .max_h(window.viewport_size().height - px(62.))
             .flex()

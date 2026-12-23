@@ -22,7 +22,7 @@ use crate::store::{Entry, Kind};
 use crate::strings::fill;
 use crate::text_field::text_field;
 use crate::theme::theme;
-use crate::widgets::{cap, empty, icon, keeps_focus, key_caps, scroll_thumb};
+use crate::widgets::{cap, empty, icon, keeps_focus, key_caps, scroll_thumb, stands_alone};
 
 const LIST_WIDTH: f32 = 332.;
 const ROW_HEIGHT: f32 = 40.;
@@ -110,7 +110,12 @@ fn excerpt(title: &str, ranges: &[Range<usize>]) -> (SharedString, Vec<Range<usi
 }
 
 impl MainWindow {
-    pub(super) fn render_history(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_history(
+        &mut self,
+        preview: AnyElement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let theme = theme(cx);
         let enlarged = self.enlarged;
         div()
@@ -135,13 +140,7 @@ impl MainWindow {
                                 .child(self.render_list(cx)),
                         )
                     })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .child(self.preview.clone()),
-                    ),
+                    .child(div().flex_1().min_w_0().h_full().child(preview)),
             )
             .child(self.render_footer(window, cx))
     }
@@ -179,7 +178,7 @@ impl MainWindow {
                     .child(field),
             )
             .child(
-                keeps_focus(div().id("filter"))
+                stands_alone(div().id("filter"))
                     .h(px(28.))
                     .px(px(10.))
                     .flex()
@@ -246,7 +245,7 @@ impl MainWindow {
                 .px(px(8.))
                 .pb(px(8.)),
             )
-            .children(scroll_thumb(&handle, &theme))
+            .child(scroll_thumb(&handle, &theme))
             .into_any_element()
     }
 
@@ -383,7 +382,7 @@ impl MainWindow {
             None => SharedString::from(strings.paste),
         };
         let action = |id: &'static str, label: SharedString, keys: &str| {
-            keeps_focus(div().id(id))
+            stands_alone(div().id(id))
                 .h(px(28.))
                 .pl(px(9.))
                 .pr(px(5.))
@@ -411,7 +410,7 @@ impl MainWindow {
             .text_color(theme.secondary)
             .when_some(corner(window), |this, corner| this.rounded_b(corner))
             .child(
-                keeps_focus(div().id("about"))
+                stands_alone(div().id("about"))
                     .h(px(28.))
                     .px(px(7.))
                     .flex()
@@ -429,7 +428,7 @@ impl MainWindow {
             )
             .when(paused, |this| {
                 this.child(
-                    keeps_focus(div().id("paused"))
+                    stands_alone(div().id("paused"))
                         .h(px(24.))
                         .px(px(8.))
                         .flex()
@@ -467,7 +466,7 @@ impl MainWindow {
             )
             .child(divider())
             .child(
-                keeps_focus(div().id("settings"))
+                stands_alone(div().id("settings"))
                     .size(px(28.))
                     .flex()
                     .items_center()

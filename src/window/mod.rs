@@ -13,8 +13,8 @@ use chrono::Local;
 use gpui::{
     App, BoxShadow, Context, CursorStyle, Decorations, Div, Entity, FocusHandle, Focusable,
     IntoElement, ModifiersChangedEvent, MouseButton, Pixels, Render, ResizeEdge, ScrollStrategy,
-    SharedString, Subscription, Task, UniformListScrollHandle, Window, WindowControlArea, actions,
-    black, div, prelude::*, px,
+    SharedString, StyleRefinement, Subscription, Task, UniformListScrollHandle, Window,
+    WindowControlArea, actions, black, div, prelude::*, px,
 };
 
 use crate::app::{self, magpie, strings};
@@ -829,10 +829,21 @@ impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx);
         let covered = self.overlay.is_some() || self.page != Page::History;
-        self.preview
+        let changed = self
+            .preview
             .update(cx, |preview, cx| preview.set_covered(covered, cx));
         let page = match self.page {
-            Page::History => self.render_history(window, cx).into_any_element(),
+            Page::History => {
+                // Laying out a long text takes a while, so the preview stays as
+                // it is while only the list moves.
+                let preview = if changed {
+                    self.preview.clone().into_any_element()
+                } else {
+                    let style = StyleRefinement::default().size_full();
+                    self.preview.clone().cached(style).into_any_element()
+                };
+                self.render_history(preview, window, cx).into_any_element()
+            }
             Page::Settings(tab) => self.render_settings(tab, cx).into_any_element(),
         };
         let content = div()
