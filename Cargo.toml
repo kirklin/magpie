@@ -1,6 +1,6 @@
 [package]
 name = "magpie"
-version = "0.8.0"
+version = "0.8.1"
 description = "A fast clipboard manager for macOS, Windows and Linux"
 authors = ["Kirk Lin"]
 repository = "https://github.com/kirklin/magpie"
