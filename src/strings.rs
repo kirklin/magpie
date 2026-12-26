@@ -118,6 +118,9 @@ strings! {
     select_entry: "选择一个条目查看详情", "Select an entry to view details";
     missing_file: "文件可能已被移动或删除", "The file may have been moved or deleted";
     cannot_preview: "无法预览", "Can't preview";
+    locked_file: "暂无法读取该文件，需在系统设置的「文件与文件夹」中允许 Magpie。",
+        "To read this file, Magpie has to be allowed under Files & Folders in System Settings.";
+    unreadable_file: "没有读取该文件的权限", "You don't have permission to read this file";
     rendered: "预览", "Preview";
     source: "源码", "Source";
     formatted: "格式化", "Formatted";

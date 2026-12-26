@@ -640,15 +640,6 @@ impl MainWindow {
         Ok(())
     }
 
-    /// Opens the page of the system settings where the user allows Magpie to
-    /// paste. The window would cover it.
-    fn open_permissions(window: &mut Window, cx: &mut App) {
-        cx.open_url(
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-        );
-        app::close(window, cx);
-    }
-
     fn quick_paste(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(hit) = self.hits.get(index) {
             let id = hit.entry.id;

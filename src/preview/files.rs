@@ -1,6 +1,6 @@
 //! What to show for a copied file.
 
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -11,6 +11,8 @@ use crate::platform::Platform;
 
 pub enum Content {
     Missing,
+    /// It is there, but Magpie may not read it.
+    Locked,
     Folder {
         items: Vec<PathBuf>,
         /// How many there are, of which `items` may only be the first.
@@ -41,9 +43,21 @@ fn extension(path: &Path) -> String {
 /// Reads as much of the file as the preview needs. Takes a while for files on
 /// slow disks, so it runs in the background.
 pub fn inspect(path: &Path, platform: &dyn Platform) -> Content {
-    let Ok(metadata) = std::fs::metadata(path) else {
-        return Content::Missing;
+    let is_locked = |error: &std::io::Error| error.kind() == ErrorKind::PermissionDenied;
+    let metadata = match std::fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if is_locked(&error) => return Content::Locked,
+        Err(_) => return Content::Missing,
     };
+    // The files of other applications can be seen, but not opened.
+    let opened = if metadata.is_dir() {
+        std::fs::read_dir(path).map(drop)
+    } else {
+        std::fs::File::open(path).map(drop)
+    };
+    if opened.is_err_and(|error| is_locked(&error)) {
+        return Content::Locked;
+    }
     if metadata.is_dir() {
         if platform.is_package(path) {
             return Content::Other;
@@ -217,6 +231,19 @@ mod tests {
         );
         assert!(matches!(inspect("data"), Content::Other));
         assert!(matches!(inspect("gone"), Content::Missing));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            let locked = folder.join("locked.jpg");
+            std::fs::write(&locked, "").unwrap();
+            std::fs::set_permissions(&locked, PermissionsExt::from_mode(0o0)).unwrap();
+            // The administrator may read everything.
+            if std::fs::File::open(&locked).is_err() {
+                assert!(matches!(inspect("locked.jpg"), Content::Locked));
+            }
+            std::fs::remove_file(locked).unwrap();
+        }
         let Content::Folder { items, count } = inspect("") else {
             panic!("a folder")
         };

@@ -602,6 +602,15 @@ pub fn clean_up(cx: &mut App) {
         .detach_and_log_err(cx);
 }
 
+/// Opens a page of the privacy settings of macOS, where the user allows Magpie
+/// something. The window would cover it.
+pub fn open_permissions(page: &str, window: &mut Window, cx: &mut App) {
+    cx.open_url(&format!(
+        "x-apple.systempreferences:com.apple.preference.security?{page}"
+    ));
+    close(window, cx);
+}
+
 /// Puts `contents` on the clipboard without recording it as something new.
 pub fn write_clipboard(contents: &Contents, cx: &mut App) -> Result<()> {
     capture::rescue(cx);
@@ -613,7 +622,10 @@ pub fn write_clipboard(contents: &Contents, cx: &mut App) -> Result<()> {
 /// Puts an entry on the clipboard, and at the top of the list.
 pub fn copy(id: i64, plain: bool, cx: &mut App) -> Result<()> {
     let library = magpie(cx).library.clone();
-    let contents = library.read(cx).store.detail(id)?.contents;
+    let store = &library.read(cx).store;
+    // The user may have let Magpie read them only since.
+    store.keep_files(id);
+    let contents = store.detail(id)?.contents;
     let contents = if plain { contents.to_plain() } else { contents };
     write_clipboard(&contents, cx)?;
     library.update(cx, |library, cx| library.touch(id, cx))

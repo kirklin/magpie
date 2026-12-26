@@ -10,7 +10,7 @@ use lucide_icons::Icon;
 use super::list::kind_icon;
 use super::settings::Choice;
 use super::{MainWindow, Offer, Page};
-use crate::app::{magpie, strings};
+use crate::app::{magpie, open_permissions, strings};
 use crate::commands::{Command, GROUPS};
 use crate::preview::grouped;
 use crate::search::fold;
@@ -716,7 +716,9 @@ impl MainWindow {
                     Offer::OpenPermissions => button
                         .bg(theme.key)
                         .child(strings(cx).go_allow)
-                        .on_click(|_, window, cx| Self::open_permissions(window, cx)),
+                        .on_click(|_, window, cx| {
+                            open_permissions("Privacy_Accessibility", window, cx);
+                        }),
                 }
             }));
         Some(

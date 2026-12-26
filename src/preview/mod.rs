@@ -20,7 +20,7 @@ use gpui::{
 use lucide_icons::Icon;
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::app::{magpie, strings, write_clipboard};
+use crate::app::{magpie, open_permissions, strings, write_clipboard};
 use crate::classify;
 use crate::color::Color;
 use crate::highlight::{highlight, is_known, language_name};
@@ -30,7 +30,7 @@ use crate::store::{App as SourceApp, Contents, Detail, Kind};
 use crate::strings::{Language, Strings, fill as fill_in};
 use crate::text_view::TextView;
 use crate::theme::{Theme, theme};
-use crate::widgets::{empty, icon, keeps_focus, scroll_thumb, segments};
+use crate::widgets::{Tone, button, empty, icon, keeps_focus, scroll_thumb, segments};
 use files::Content;
 use link::Link;
 use markdown::Block;
@@ -72,6 +72,7 @@ enum Body {
     /// The file as the system shows it.
     System(Arc<Path>),
     Missing,
+    Locked,
 }
 
 struct Table {
@@ -371,6 +372,7 @@ impl Preview {
         };
         match content {
             Content::Missing => self.body = Body::Missing,
+            Content::Locked => self.body = Body::Locked,
             Content::Picture => self.body = Body::Picture(path),
             Content::Folder { items, count } => {
                 self.caption = Some(fill_in(strings.folder_items, &[&grouped(*count)]).into());
@@ -478,6 +480,27 @@ impl Preview {
                 Icon::FileX2,
                 strings.cannot_preview,
                 strings.missing_file,
+                &theme,
+            )
+            .into_any_element(),
+            Body::Locked if cfg!(target_os = "macos") => empty(
+                Icon::FileLock2,
+                strings.cannot_preview,
+                strings.locked_file,
+                &theme,
+            )
+            .child(div().pt(px(10.)).child(button(
+                "allow-files",
+                strings.go_allow,
+                Tone::Plain,
+                cx,
+                |_, window, cx| open_permissions("Privacy_FilesAndFolders", window, cx),
+            )))
+            .into_any_element(),
+            Body::Locked => empty(
+                Icon::FileLock2,
+                strings.cannot_preview,
+                strings.unreadable_file,
                 &theme,
             )
             .into_any_element(),

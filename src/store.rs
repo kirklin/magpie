@@ -78,6 +78,9 @@ impl FromSql for Kind {
 pub const INDEXED: usize = 4096;
 const TITLE_LENGTH: usize = 120;
 const THUMBNAIL_EDGE: u32 = 128;
+/// Copies of files take no space where the disk can share it, but they do once
+/// the original is gone.
+const KEPT_LIMIT: u64 = 256 * 1024 * 1024;
 
 /// What the list shows and searches.
 #[derive(Debug)]
@@ -227,6 +230,7 @@ impl Store {
     pub fn open(folder: &Path) -> Result<Self> {
         std::fs::create_dir_all(folder.join("images"))?;
         std::fs::create_dir_all(folder.join("thumbnails"))?;
+        std::fs::create_dir_all(folder.join("files"))?;
         let open = || -> Result<Connection> {
             let connection = Connection::open(folder.join("history.db"))?;
             connection.busy_timeout(Duration::from_secs(5))?;
@@ -272,6 +276,59 @@ impl Store {
             .with_extension("png")
     }
 
+    /// The folder with Magpie's own copies of the files of an entry.
+    fn files_folder(&self, id: i64) -> PathBuf {
+        self.folder.join("files").join(id.to_string())
+    }
+
+    /// Where Magpie's own copy of a file is, or would be.
+    fn kept_path(&self, id: i64, index: usize, path: &Path) -> Option<PathBuf> {
+        let is_own = path.starts_with(self.folder.join("files"));
+        let name = path.file_name().filter(|_| is_own || is_borrowed(path))?;
+        Some(self.files_folder(id).join(index.to_string()).join(name))
+    }
+
+    /// Magpie's own copy of a file if there is one.
+    fn kept(&self, id: i64, index: usize, path: &Path) -> Option<PathBuf> {
+        self.kept_path(id, index, path).filter(|kept| kept.exists())
+    }
+
+    /// Copies the files of an entry that belong to another application, as far
+    /// as the system lets Magpie read them. They are soon gone, and nobody
+    /// else could read them when they are pasted.
+    pub fn keep_files(&self, id: i64) {
+        if let Err(error) = self.copy_files(id) {
+            log::warn!("cannot keep the copied files: {error:#}");
+        }
+    }
+
+    fn copy_files(&self, id: i64) -> Result<()> {
+        let json: Option<String> =
+            self.write()
+                .query_row("SELECT files FROM contents WHERE id = ?1", [id], |row| {
+                    row.get(0)
+                })?;
+        let mut room = KEPT_LIMIT;
+        for (index, path) in files(&json.unwrap_or_default()).iter().enumerate() {
+            let Some(kept) = self.kept_path(id, index, path) else {
+                continue;
+            };
+            let Ok(metadata) = std::fs::metadata(path) else {
+                continue;
+            };
+            if kept.exists() || !metadata.is_file() || metadata.len() > room {
+                continue;
+            }
+            room -= metadata.len();
+            std::fs::create_dir_all(kept.parent().context("it is in a folder")?)?;
+            if let Err(error) = std::fs::copy(path, &kept) {
+                let _ = std::fs::remove_file(&kept);
+                log::info!("cannot keep a copied file: {error}");
+            }
+        }
+        Ok(())
+    }
+
     /// Every entry, the pinned ones first and then the most recent.
     pub fn entries(&self) -> Result<Vec<Arc<Entry>>> {
         let connection = self.read();
@@ -282,7 +339,7 @@ impl Store {
         let mut rows = statement.query([])?;
         let mut entries = Vec::new();
         while let Some(row) = rows.next()? {
-            let mut entry = entry(row)?;
+            let mut entry = self.with_kept(entry(row)?);
             if let Some(app) = &mut entry.app {
                 *app = apps
                     .entry(app.id.to_string())
@@ -297,10 +354,33 @@ impl Store {
     pub fn entry(&self, id: i64) -> Result<Arc<Entry>> {
         let connection = self.write();
         let mut statement = connection.prepare_cached(&format!("{ENTRY} WHERE id = ?1"))?;
-        Ok(Arc::new(statement.query_row([id], entry)?))
+        let entry = statement.query_row([id], entry)?;
+        Ok(Arc::new(self.with_kept(entry)))
+    }
+
+    fn with_kept(&self, mut entry: Entry) -> Entry {
+        if let Some((path, _)) = &mut entry.files
+            && let Some(kept) = self.kept(entry.id, 0, path)
+        {
+            *path = kept.into();
+        }
+        entry
     }
 
     pub fn detail(&self, id: i64) -> Result<Detail> {
+        let mut detail = self.original(id)?;
+        if let Contents::Files(paths) = &mut detail.contents {
+            let kept = paths.iter().enumerate().map(|(index, path)| {
+                self.kept(id, index, path)
+                    .unwrap_or_else(|| path.to_path_buf())
+            });
+            *paths = kept.collect();
+        }
+        Ok(detail)
+    }
+
+    /// An entry with its files where they were when they were copied.
+    fn original(&self, id: i64) -> Result<Detail> {
         let connection = self.read();
         let mut statement = connection.prepare_cached(
             "SELECT kind, name, text, html, rtf, image, width, height, files, app_id, app_name, \
@@ -437,6 +517,8 @@ impl Store {
             ],
         )?;
         transaction.commit()?;
+        drop(connection);
+        self.keep_files(id);
         Ok(Some(id))
     }
 
@@ -537,8 +619,8 @@ impl Store {
         Ok(true)
     }
 
-    /// Deletes an entry. Its image stays until [`Store::sweep`], so the entry
-    /// can be put back.
+    /// Deletes an entry. Its image and its files stay until [`Store::sweep`], so
+    /// the entry can be put back.
     pub fn delete(&self, id: i64) -> Result<Deleted> {
         let mut connection = self.write();
         let transaction = connection.transaction()?;
@@ -562,6 +644,11 @@ impl Store {
         if let Some(image) = image {
             // How long it stays counts from now.
             renew(&self.image_path(&image));
+        }
+        let files = self.files_folder(id);
+        if files.exists() {
+            // This renews the folder in a way that works everywhere.
+            std::fs::write(files.join("deleted"), [])?;
         }
         transaction.execute("DELETE FROM entries WHERE id = ?1", [id])?;
         transaction.commit()?;
@@ -629,27 +716,38 @@ impl Store {
         Ok(deleted > 0)
     }
 
-    /// Removes image files that no entry refers to and that have been around
-    /// for at least `age`.
+    /// Removes images and copies of files that no entry refers to and that have
+    /// been around for at least `age`.
     pub fn sweep(&self, age: Duration) -> Result<()> {
-        let kept: HashSet<String> = {
+        let names = |query: &str| -> Result<HashSet<String>> {
             let connection = self.write();
-            let mut statement =
-                connection.prepare("SELECT image FROM contents WHERE image IS NOT NULL")?;
+            let mut statement = connection.prepare(query)?;
             let names = statement.query_map([], |row| row.get(0))?;
-            names.collect::<rusqlite::Result<_>>()?
+            Ok(names.collect::<rusqlite::Result<_>>()?)
         };
-        let now = SystemTime::now();
-        for file in std::fs::read_dir(self.folder.join("images"))?.flatten() {
-            let name = file.file_name().to_string_lossy().into_owned();
-            let old = file
-                .metadata()
-                .and_then(|metadata| metadata.modified())
-                .is_ok_and(|modified| now.duration_since(modified).unwrap_or_default() >= age);
-            if old && !kept.contains(&name) {
-                let _ = std::fs::remove_file(self.thumbnail(&name));
-                std::fs::remove_file(file.path())?;
-            }
+        let unused = |folder: &str, kept: HashSet<String>| -> Result<Vec<PathBuf>> {
+            let now = SystemTime::now();
+            let files = std::fs::read_dir(self.folder.join(folder))?.flatten();
+            Ok(files
+                .filter(|file| {
+                    let modified = file.metadata().and_then(|metadata| metadata.modified());
+                    !kept.contains(&*file.file_name().to_string_lossy())
+                        && modified.is_ok_and(|modified| {
+                            now.duration_since(modified).unwrap_or_default() >= age
+                        })
+                })
+                .map(|file| file.path())
+                .collect())
+        };
+        let images = names("SELECT image FROM contents WHERE image IS NOT NULL")?;
+        for image in unused("images", images)? {
+            let name = image.file_name().unwrap_or_default().to_string_lossy();
+            let _ = std::fs::remove_file(self.thumbnail(&name));
+            std::fs::remove_file(&image)?;
+        }
+        let entries = names("SELECT CAST(id AS TEXT) FROM contents WHERE files IS NOT NULL")?;
+        for files in unused("files", entries)? {
+            std::fs::remove_dir_all(files)?;
         }
         Ok(())
     }
@@ -665,7 +763,7 @@ impl Store {
         };
         let entries = ids
             .iter()
-            .map(|id| self.detail(*id).and_then(Exported::new))
+            .map(|id| self.original(*id).and_then(Exported::new))
             .collect::<Result<Vec<_>>>()?;
         let count = entries.len();
         let mut file = BufWriter::new(std::fs::File::create(path)?);
@@ -955,6 +1053,17 @@ fn digest(domain: &[u8], parts: &[&[u8]]) -> Vec<u8> {
         hasher.update(part);
     }
     hasher.finalize().to_vec()
+}
+
+/// Whether another application only lends a file: it is in the folder that
+/// macOS keeps for that application alone, or among the temporary ones.
+fn is_borrowed(path: &Path) -> bool {
+    let parts: Vec<_> = path.iter().collect();
+    path.starts_with("/private/var/folders")
+        || path.starts_with("/var/folders")
+        || parts.windows(2).any(|pair| {
+            pair[0] == "Library" && (pair[1] == "Containers" || pair[1] == "Group Containers")
+        })
 }
 
 /// Files count as the same as long as nobody edited them: the path, size and
@@ -1306,6 +1415,67 @@ pub mod tests {
                 .collect()
         };
         assert_eq!(titles(&other.0), titles(&store.0));
+    }
+
+    #[test]
+    fn a_file_of_another_application_is_kept() {
+        let store = TestStore::new();
+        let lent = store.0.folder.join("Library/Containers/chat/Data/temp");
+        std::fs::create_dir_all(&lent).unwrap();
+        let paths: Vec<PathBuf> = ["a.jpg", "b.pdf"].map(|name| lent.join(name)).into();
+        for path in &paths {
+            std::fs::write(path, path.to_str().unwrap()).unwrap();
+        }
+        let files = |id| match store.0.detail(id).unwrap().contents {
+            Contents::Files(files) => files.to_vec(),
+            _ => panic!("files"),
+        };
+        let id = store.0.insert(Copied::Files(paths.clone()), None).unwrap();
+        let id = id.unwrap();
+        std::fs::remove_dir_all(&lent).unwrap();
+        let kept = files(id);
+        for (kept, path) in kept.iter().zip(&paths) {
+            assert_eq!(kept.file_name(), path.file_name());
+            assert_eq!(
+                std::fs::read_to_string(kept).unwrap(),
+                path.to_str().unwrap()
+            );
+        }
+        let entry = store.0.entry(id).unwrap();
+        assert_eq!(&*entry.files.as_ref().unwrap().0, &*kept[0]);
+
+        // What is exported says where they were.
+        let export = store.0.folder.join("export.json");
+        store.0.export(&export).unwrap();
+        let export = std::fs::read_to_string(export).unwrap();
+        assert!(export.contains("chat") && !export.contains(kept[0].to_str().unwrap()));
+
+        let deleted = store.0.delete(id).unwrap();
+        store.0.sweep(Duration::from_secs(60)).unwrap();
+        store.0.restore(&deleted).unwrap();
+        store.0.sweep(Duration::ZERO).unwrap();
+        assert_eq!(files(id), kept);
+        store.0.delete(id).unwrap();
+        store.0.sweep(Duration::ZERO).unwrap();
+        assert!(!kept[0].exists() && !store.0.files_folder(id).exists());
+    }
+
+    #[test]
+    fn only_files_of_other_applications_are_borrowed() {
+        for path in [
+            "/Users/me/Library/Containers/com.example.chat/Data/Documents/temp/a.jpg",
+            "/Users/me/Library/Group Containers/TEAM.example/a.jpg",
+            "/var/folders/zz/T/a.jpg",
+        ] {
+            assert!(is_borrowed(Path::new(path)), "{path}");
+        }
+        for path in [
+            "/Users/me/Desktop/a.jpg",
+            "/Users/me/Containers/a.jpg",
+            "/Users/me/Library/Mobile Documents/com~apple~CloudDocs/a.jpg",
+        ] {
+            assert!(!is_borrowed(Path::new(path)), "{path}");
+        }
     }
 
     #[test]

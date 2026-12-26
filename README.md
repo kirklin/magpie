@@ -62,6 +62,8 @@ Magpie pastes by pressing <kbd>⌘</kbd><kbd>V</kbd> for you, which macOS allows
 - **macOS 27.3 and later:** in Privacy & Security > System & App Protection Override, click <kbd>+</kbd>, add Magpie, then click "Choose Apps" and pick the apps it may paste into. Set each to "Always", or macOS keeps asking. To paste into every app, pick "Override System Protections" instead; that lets Magpie control your whole Mac, so macOS warns you first.
 - **Earlier versions:** turn Magpie on in Privacy & Security > Accessibility.
 
+macOS 27 keeps apps out of each other's files. To preview and paste files copied in apps such as WeChat, allow Magpie to read them under **Privacy & Security > Files & Folders**.
+
 ## Linux desktops
 
 Magpie runs on X11 and Wayland. Wayland leaves global shortcuts and typing into other apps to each desktop, so those two work differently from desktop to desktop:
