@@ -3,6 +3,8 @@
 mod list;
 mod overlay;
 mod settings;
+#[cfg(target_os = "macos")]
+pub mod touch;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -10,6 +12,8 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use chrono::Local;
+#[cfg(target_os = "macos")]
+use gpui::TouchDragEvent;
 use gpui::{
     App, BoxShadow, Context, CursorStyle, Decorations, Div, Entity, FocusHandle, Focusable,
     IntoElement, ModifiersChangedEvent, MouseButton, Pixels, Render, ResizeEdge, ScrollStrategy,
@@ -29,6 +33,8 @@ use crate::store::{Contents, Copied, Deleted, Entry, Kind};
 use crate::strings::fill;
 use crate::text_field::{Changed, TextField};
 use crate::theme::{Theme, theme};
+#[cfg(target_os = "macos")]
+use crate::widgets::on_gesture;
 use list::{Row, group};
 use overlay::Overlay;
 pub use settings::Tab;
@@ -752,6 +758,12 @@ fn append(copied: Result<Option<Copied>>, added: &str, cx: &mut App) -> Result<(
 
 /// Lets the user move the window by an empty part of it.
 fn drags_window(element: Div) -> Div {
+    // Other systems move it themselves, whatever the user drags it with.
+    #[cfg(target_os = "macos")]
+    let element = element.child(on_gesture(|event: &TouchDragEvent, window, cx| {
+        window.prevent_default();
+        touch::drag_window(event, window, cx);
+    }));
     element
         // Windows asks which parts these are, others are told when to start.
         .window_control_area(WindowControlArea::Drag)

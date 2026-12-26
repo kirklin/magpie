@@ -8,13 +8,14 @@ use gpui::{
     ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, GlobalElementId, Hsla, InspectorElementId, KeyBinding, LayoutId, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollEvent,
-    SharedString, Style, Subscription, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle,
-    Window, WrappedLine, actions, div, fill, point, prelude::*, px, relative, size,
+    SharedString, Style, Subscription, Task, TextAlign, TextRun, TouchDragEvent, UTF16Selection,
+    UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px, relative, size,
 };
 use smallvec::SmallVec;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::theme;
+use crate::widgets::on_gesture;
 
 actions!(
     text_field,
@@ -1075,6 +1076,8 @@ pub fn text_field(
         )
         .on_mouse_move(window.listener_for(field, TextField::on_mouse_move))
         .on_scroll(window.listener_for(field, TextField::on_scroll))
+        // A finger on the text does not drag what is behind it.
+        .child(on_gesture(|_: &TouchDragEvent, _, _| {}))
         .child(element)
 }
 

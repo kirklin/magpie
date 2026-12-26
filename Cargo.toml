@@ -128,6 +128,7 @@ binaries-dir = "target/release"
 [package.metadata.packager.macos]
 minimum-system-version = "13.0"
 background-app = true
+info-plist-path = "assets/Info.plist"
 signing-identity = "-"
 
 [package.metadata.packager.nsis]

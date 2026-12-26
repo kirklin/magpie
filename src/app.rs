@@ -280,7 +280,9 @@ pub fn open(page: Page, cx: &mut App) {
         cx.new(|cx| MainWindow::new(page, window, cx))
     }) {
         Ok(window) => {
-            let opened = window.update(cx, |_, window, _| {
+            let opened = window.update(cx, |_, window, _cx| {
+                #[cfg(target_os = "macos")]
+                crate::window::touch::listen(window, _cx);
                 #[cfg(target_os = "windows")]
                 {
                     crate::platform::windows::float(window);

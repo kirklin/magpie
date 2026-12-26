@@ -8,10 +8,10 @@ use std::ops::Range;
 
 use gpui::{
     App, AvailableSpace, Bounds, Context, CursorStyle, DispatchPhase, Element, ElementId, Entity,
-    Font, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, ScrollHandle, ShapedLine,
-    SharedString, Style, TextAlign, TextRun, Window, div, fill, point, prelude::*, px, relative,
-    size,
+    Font, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, LayoutId,
+    LongPressEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    Render, ScrollHandle, ShapedLine, SharedString, Style, TextAlign, TextRun, TouchPhase, Window,
+    div, fill, point, prelude::*, px, relative, size,
 };
 use icu_segmenter::LineSegmenter;
 use unicode_segmentation::UnicodeSegmentation;
@@ -572,7 +572,7 @@ impl Element for Rows {
         window.set_cursor_style(CursorStyle::IBeam, hitbox);
 
         let view = self.view.clone();
-        let hitbox = hitbox.clone();
+        let (hitbox, pressed) = (hitbox.clone(), hitbox.clone());
         window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
             if phase != DispatchPhase::Bubble
                 || event.button != MouseButton::Left
@@ -600,6 +600,30 @@ impl Element for Rows {
                     view.follow(event.position);
                 });
             }
+        });
+        // A finger scrolls, unless it stays for a moment first.
+        let view = self.view.clone();
+        window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+            if phase != DispatchPhase::Bubble {
+                return;
+            }
+            let starts = event.phase == TouchPhase::Started && pressed.is_hovered(window);
+            if !starts && !view.read(cx).dragging {
+                return;
+            }
+            window.prevent_default();
+            cx.stop_propagation();
+            view.update(cx, |view, cx| {
+                let offset = view.offset_at(event.position, bounds, window);
+                match event.phase {
+                    TouchPhase::Started => view.begin(offset, 2, false, cx),
+                    TouchPhase::Moved => {
+                        view.drag_to(offset, cx);
+                        view.follow(event.position);
+                    }
+                    TouchPhase::Ended | TouchPhase::Cancelled => view.dragging = false,
+                }
+            });
         });
         let view = self.view.clone();
         window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
@@ -648,6 +672,40 @@ mod tests {
         assert_eq!(rows("short", 10.), ["short"]);
         assert_eq!(rows("预览a预览b", 9.5), ["预览a预", "览b"]);
         assert_eq!(rows("预览a预览b", 11.5), ["预览a预览b"]);
+    }
+
+    #[gpui::test]
+    fn a_finger_selects_once_it_stayed(cx: &mut gpui::TestAppContext) {
+        use crate::settings::Accent;
+        use crate::theme::Theme;
+        use gpui::{TouchEvent, TouchId};
+
+        cx.update(|cx| cx.set_global(Theme::new(true, Accent::Blue)));
+        let (view, cx) = cx.add_window_view(|_, _| view("some_name\nsecond line\nlast"));
+        let mut touch = |phase, y| {
+            cx.simulate_event(TouchEvent {
+                id: TouchId(1),
+                phase,
+                position: point(px(20.), px(y)),
+                predicted_position: None,
+                force: None,
+            });
+            cx.executor()
+                .advance_clock(std::time::Duration::from_secs(1));
+            cx.run_until_parked();
+            view.read_with(cx, |view, _| {
+                let selection = view.selection.as_ref();
+                selection.map(|selection| view.text[selection.range.clone()].to_owned())
+            })
+        };
+        assert_eq!(
+            touch(TouchPhase::Started, 10.).as_deref(),
+            Some("some_name")
+        );
+        let both = Some("some_name\nsecond".to_owned());
+        assert_eq!(touch(TouchPhase::Moved, 30.), both);
+        assert_eq!(touch(TouchPhase::Ended, 30.), both);
+        view.read_with(cx, |view, _| assert!(!view.dragging));
     }
 
     #[test]

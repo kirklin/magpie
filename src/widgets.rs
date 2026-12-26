@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Bounds, BoxShadow, ClickEvent, Div, ElementId,
-    FontWeight, Hsla, IntoElement, MouseButton, ScrollHandle, SharedString, Stateful, Window,
-    canvas, div, ease_out_quint, fill, hsla, point, prelude::*, px, size,
+    Animation, AnimationExt, AnyElement, App, Bounds, BoxShadow, ClickEvent, DispatchPhase, Div,
+    ElementId, FontWeight, HitboxBehavior, Hsla, IntoElement, MouseButton, MouseEvent,
+    ScrollHandle, SharedString, Stateful, Window, canvas, div, ease_out_quint, fill, hsla, point,
+    prelude::*, px, size,
 };
 use lucide_icons::Icon;
 
@@ -124,6 +125,26 @@ pub fn keeps_focus<E: InteractiveElement>(element: E) -> E {
             window.prevent_default();
             cx.stop_propagation();
         })
+}
+
+/// Covers the element it is a child of, and hears of the gestures of a finger
+/// that begin there, unless something in front takes them.
+pub fn on_gesture<E: MouseEvent>(
+    listener: impl Fn(&E, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &E, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
+                    cx.stop_propagation();
+                    listener(event, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// Like [`keeps_focus`], but nothing behind the element notices the mouse at
@@ -305,6 +326,9 @@ pub fn scroll_thumb(handle: &ScrollHandle, theme: &Theme) -> impl IntoElement + 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use gpui::Pixels;
 
     #[test]
@@ -348,6 +372,71 @@ mod tests {
             ..Default::default()
         });
         scroll.offset().y
+    }
+
+    /// Puts a finger on the first row, and returns what the row heard of it.
+    fn touch(
+        steps: &[(gpui::TouchPhase, f32)],
+        wait: Duration,
+        cx: &mut gpui::TestAppContext,
+    ) -> (Vec<&'static str>, Pixels) {
+        struct Touched(ScrollHandle, Rc<RefCell<Vec<&'static str>>>);
+
+        impl Render for Touched {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let (clicks, holds) = (self.1.clone(), self.1.clone());
+                let row = keeps_focus(div().id("row"))
+                    .relative()
+                    .h(px(4000.))
+                    .w_full()
+                    .on_click(move |_, _, _| clicks.borrow_mut().push("click"))
+                    .child(on_gesture(
+                        move |event: &gpui::LongPressEvent, window, _| {
+                            if event.phase == gpui::TouchPhase::Started {
+                                window.prevent_default();
+                                holds.borrow_mut().push("hold");
+                            }
+                        },
+                    ));
+                div()
+                    .id("rows")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.0)
+                    .child(row)
+            }
+        }
+
+        let (scroll, heard) = (ScrollHandle::new(), Rc::default());
+        let view = Touched(scroll.clone(), Rc::clone(&heard));
+        let (_, cx) = cx.add_window_view(|_, _| view);
+        for (phase, y) in steps {
+            cx.simulate_event(gpui::TouchEvent {
+                id: gpui::TouchId(1),
+                phase: *phase,
+                position: point(px(50.), px(*y)),
+                predicted_position: None,
+                force: None,
+            });
+            cx.executor().advance_clock(wait);
+            cx.run_until_parked();
+        }
+        let heard = heard.borrow().clone();
+        (heard, scroll.offset().y)
+    }
+
+    #[gpui::test]
+    fn a_finger_clicks_scrolls_and_holds(cx: &mut gpui::TestAppContext) {
+        use gpui::TouchPhase::{Ended, Moved, Started};
+
+        let (brief, long) = (Duration::from_millis(8), Duration::from_secs(1));
+        let tap = [(Started, 200.), (Ended, 200.)];
+        assert_eq!(touch(&tap, brief, cx), (vec!["click"], px(0.)));
+        assert_eq!(touch(&tap, long, cx), (vec!["hold"], px(0.)));
+        let swipe = [(Started, 200.), (Moved, 150.), (Moved, 100.), (Ended, 100.)];
+        let (heard, offset) = touch(&swipe, brief, cx);
+        assert!(heard.is_empty(), "{heard:?}");
+        assert!(offset < px(-50.), "{offset}");
     }
 
     #[gpui::test]

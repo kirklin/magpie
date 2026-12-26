@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Local};
 use gpui::{
-    AnyElement, App, Context, Div, FontWeight, HighlightStyle, IntoElement, MouseButton, ObjectFit,
-    SharedString, StyledText, Window, div, img, prelude::*, px, uniform_list,
+    AnyElement, App, Context, Div, FontWeight, HighlightStyle, IntoElement, LongPressEvent,
+    MouseButton, ObjectFit, SharedString, StyledText, TouchPhase, Window, div, img, prelude::*, px,
+    uniform_list,
 };
 use lucide_icons::Icon;
 
@@ -22,7 +23,9 @@ use crate::store::{Entry, Kind};
 use crate::strings::fill;
 use crate::text_field::text_field;
 use crate::theme::theme;
-use crate::widgets::{cap, empty, icon, keeps_focus, key_caps, scroll_thumb, stands_alone};
+use crate::widgets::{
+    cap, empty, icon, keeps_focus, key_caps, on_gesture, scroll_thumb, stands_alone,
+};
 
 const LIST_WIDTH: f32 = 332.;
 const ROW_HEIGHT: f32 = 40.;
@@ -321,6 +324,16 @@ impl MainWindow {
                     this.open_actions(window, cx);
                 }),
             )
+            // A finger that stays there does the same.
+            .child(on_gesture(cx.listener(
+                move |this, event: &LongPressEvent, window, cx| {
+                    if event.phase == TouchPhase::Started {
+                        window.prevent_default();
+                        this.pick(index, window, cx);
+                        this.open_actions(window, cx);
+                    }
+                },
+            )))
             .into_any_element()
     }
 
