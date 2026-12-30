@@ -51,6 +51,12 @@ brew upgrade --cask magpie
 
 > Windows 安装包暂时没有代码签名，第一次运行时 SmartScreen 可能会拦截，点"更多信息"，再点"仍要运行"即可。Linux 版用 Vulkan 绘制界面，需要显卡驱动支持，并要求 glibc 2.39 或更新，例如 Ubuntu 24.04、Debian 13、Fedora 40。
 
+## 更新
+
+Magpie 每天在 GitHub 上检查一次新版本，在后台下载，并在下次启动时安装。想立即更新，或者关闭自动更新，可以在「设置 > 关于」中操作。Magpie 只安装带有自己签名的安装包。
+
+用 `.msi`、`.deb` 或 `.rpm` 安装的 Magpie 只提醒有新版本，需要自己下载安装。
+
 ## 打开 Magpie
 
 默认快捷键在 macOS 上是 <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd>，在 Windows 上是 <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd>，在 Linux 上是 <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>V</kbd>，因为 Linux 的终端已经用 <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd> 粘贴。也可以从托盘图标打开。

@@ -51,6 +51,12 @@ Grab the file for your system from the [latest release](https://github.com/kirkl
 
 > The Windows installers aren't code-signed yet, so SmartScreen may block the first launch: choose "More info", then "Run anyway". On Linux, Magpie draws with Vulkan, so the driver of your graphics card has to support it, and it needs glibc 2.39 or newer, as in Ubuntu 24.04, Debian 13 and Fedora 40.
 
+## Updates
+
+Once a day, Magpie looks for a new version on GitHub, downloads it in the background and installs it the next time it starts. To have it right away, or to turn this off, go to **Settings > About**. Magpie installs only packages that carry its own signature.
+
+If you installed the `.msi`, `.deb` or `.rpm`, Magpie tells you about new versions and you install them yourself.
+
 ## Opening Magpie
 
 The default shortcut is <kbd>⌘</kbd><kbd>⇧</kbd><kbd>V</kbd> on macOS, <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd> on Windows and <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>V</kbd> on Linux, where terminals already use <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>V</kbd> to paste. The tray icon opens it too.
