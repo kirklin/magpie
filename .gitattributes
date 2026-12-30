@@ -206,6 +206,8 @@ Procfile          text
 
 # Text files where line endings should be preserved
 *.patch           -text
+# It is signed as it is.
+src/update/tests/list -text
 
 #
 # Exclude files from exporting

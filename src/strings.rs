@@ -218,10 +218,33 @@ strings! {
     imported_partly: "已导入 {} 条新记录，跳过 {} 条损坏的记录", "Imported {} new entries, skipped {} damaged ones";
     tagline: "简约的剪贴板", "A simple clipboard";
 
+    // Updates
+    check_updates: "检查更新", "Check for Updates";
+    checking_updates: "正在检查更新", "Checking for updates";
+    up_to_date: "已是最新版本", "You're up to date";
+    check_failed: "无法获取更新，请稍后再试。", "Couldn't get updates. Try again later.";
+    try_again: "再试", "Try Again";
+    downloading_update: "正在下载 {}，已完成 {}%", "Downloading {}: {}%";
+    update_ready: "{} 已下载，重启 Magpie 即可更新。", "{} is downloaded. Restart Magpie to update.";
+    restart: "重启更新", "Restart";
+    installing_update: "正在安装 {}", "Installing {}";
+    update_available: "有新版本 {}", "{} is available";
+    install_failed: "未能安装 {}，请前往下载后手动安装。", "Couldn't install {}. Download it and install it yourself.";
+    download_update: "前往下载", "Download";
+    automatic_updates: "自动更新", "Update automatically";
+    automatic_updates_hint: "开启后，新版本会自动下载，并在下次启动时安装。",
+        "New versions download by themselves and install the next time Magpie starts.";
+    automatic_check: "自动检查更新", "Check for updates automatically";
+    automatic_check_hint: "开启后，有新版本时会提醒你。", "Magpie tells you when there's a new version.";
+    has_update: "有新版本", "Update available";
+    updated_to: "已更新到 {}", "Updated to {}";
+
     // Tray menu
     tray_toggle: "打开/隐藏 Magpie", "Show / Hide Magpie";
     tray_settings: "设置…", "Settings…";
     tray_pause: "暂停记录", "Pause Recording";
+    tray_restart: "重启并更新到 {}", "Restart and Update to {}";
+    tray_download: "下载新版本 {}", "Download Version {}";
     quit: "退出", "Quit";
 }
 

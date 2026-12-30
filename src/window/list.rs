@@ -455,6 +455,24 @@ impl MainWindow {
                         .on_click(|_, _, cx| crate::app::set_paused(false, cx)),
                 )
             })
+            .when(magpie(cx).update.offer().is_some(), |this| {
+                this.child(
+                    stands_alone(div().id("update"))
+                        .h(px(24.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .rounded(px(6.))
+                        .bg(theme.accent.opacity(0.16))
+                        .text_color(theme.accent)
+                        .child(icon(Icon::ArrowUp, 12., theme.accent))
+                        .child(strings.has_update)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.go_to(Page::Settings(Tab::About), window, cx);
+                        })),
+                )
+            })
             .child(div().flex_1())
             .when(!self.hits.is_empty(), |this| {
                 this.child(

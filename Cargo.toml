@@ -15,6 +15,7 @@ shots = ["gpui/test-support", "gpui_platform/test-support"]
 [dependencies]
 anyhow = "1.0.104"
 auto-launch = "0.6.1"
+base64 = "0.22.1"
 chardetng = "1.0.0"
 chrono = "0.4.45"
 dirs = "7.0.0"
@@ -33,6 +34,7 @@ pinyin = { version = "0.11.0", default-features = false, features = ["plain", "h
 pulldown-cmark = { version = "0.13.6", default-features = false }
 qrcode = { version = "0.15.0", default-features = false }
 regex = "1.12.3"
+rsa = { version = "0.10.0", default-features = false, features = ["encoding", "pkcs1v15"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
@@ -60,6 +62,7 @@ raw-window-handle = "0.6.2"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = "0.6.2"
+reqwest = { version = "0.13.6", default-features = false, features = ["blocking", "native-tls", "system-proxy"] }
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -84,6 +87,7 @@ async-io = "2.7.0"
 ksni = { version = "0.3.9", default-features = false, features = ["async-io", "blocking"] }
 md-5 = "0.10.6"
 percent-encoding = "2.3.2"
+reqwest = { version = "0.13.6", default-features = false, features = ["blocking", "rustls", "system-proxy"] }
 resvg = { version = "0.46.0", default-features = false }
 rustix = { version = "1.1.7", features = ["event", "fs"] }
 wayland-client = "0.31.15"

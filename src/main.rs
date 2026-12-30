@@ -23,6 +23,7 @@ mod text_field;
 mod text_view;
 mod theme;
 mod tray;
+mod update;
 mod widgets;
 mod window;
 
@@ -36,7 +37,7 @@ fn main() {
 
 #[cfg_attr(feature = "shots", allow(dead_code))]
 fn run() {
-    if instance::signal() {
+    if instance::signal() || update::install_waiting() {
         return;
     }
     // Closing the window leaves Magpie running, on every system.

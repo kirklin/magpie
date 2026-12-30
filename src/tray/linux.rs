@@ -89,7 +89,7 @@ impl ksni::Tray for Item {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        vec![
+        let mut items = vec![
             Self::entry(&self.labels.toggle, Event::Toggle),
             CheckmarkItem {
                 label: escape(&self.labels.pause),
@@ -100,8 +100,11 @@ impl ksni::Tray for Item {
             .into(),
             Self::entry(&self.labels.settings, Event::OpenSettings),
             MenuItem::Separator,
-            Self::entry(&self.labels.quit, Event::Quit),
-        ]
+        ];
+        let update = self.labels.update.as_ref();
+        items.extend(update.map(|label| Self::entry(label, Event::Update)));
+        items.push(Self::entry(&self.labels.quit, Event::Quit));
+        items
     }
 }
 

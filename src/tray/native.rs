@@ -7,10 +7,11 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, 
 
 use super::{Event, Labels};
 
-const ITEMS: [(&str, Event); 4] = [
+const ITEMS: [(&str, Event); 5] = [
     ("toggle", Event::Toggle),
     ("pause", Event::TogglePaused),
     ("settings", Event::OpenSettings),
+    ("update", Event::Update),
     ("quit", Event::Quit),
 ];
 
@@ -80,7 +81,15 @@ fn menu(labels: &Labels) -> Result<Menu> {
         ),
         &MenuItem::with_id(id(Event::OpenSettings), &labels.settings, true, None),
         &PredefinedMenuItem::separator(),
-        &MenuItem::with_id(id(Event::Quit), &labels.quit, true, None),
     ])?;
+    if let Some(update) = &labels.update {
+        menu.append(&MenuItem::with_id(id(Event::Update), update, true, None))?;
+    }
+    menu.append(&MenuItem::with_id(
+        id(Event::Quit),
+        &labels.quit,
+        true,
+        None,
+    ))?;
     Ok(menu)
 }

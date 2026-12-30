@@ -21,6 +21,8 @@ pub enum Event {
     IconClicked,
     TogglePaused,
     OpenSettings,
+    /// Restart for the new version, or get it.
+    Update,
     Quit,
 }
 
@@ -30,5 +32,7 @@ pub struct Labels {
     pub pause: SharedString,
     pub paused: bool,
     pub settings: SharedString,
+    /// Only while there is a new version.
+    pub update: Option<SharedString>,
     pub quit: SharedString,
 }

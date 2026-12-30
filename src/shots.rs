@@ -4,7 +4,8 @@
 //! `MAGPIE_DATA=folder cargo run --features shots < script` reads one step per
 //! line: `import file`, `open`, `settings`, `close`, `dark`, `light`, `keys cmd-k`,
 //! `type text`, `time count keys`, `glide count x y`, `click x y`, `move x y`,
-//! `scroll x y lines`, `wait ms`, `resize width height`, and `save file.png`.
+//! `scroll x y lines`, `update state`, `wait ms`, `resize width height`, and
+//! `save file.png`.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use crate::app::{self, magpie};
 use crate::platform::{self, PasteError, Permission, Platform, Target};
 use crate::settings::Appearance;
 use crate::store::{App, Contents, Copied};
+use crate::update::State;
 use crate::window::{MainWindow, Page, Tab};
 
 /// The real platform, except for what would disturb the user.
@@ -159,6 +161,30 @@ impl Shots {
                 };
                 app::change_settings(|settings| settings.appearance = appearance, cx);
             }),
+            "update" => {
+                let version = "9.9.9".into();
+                let state = match rest {
+                    "checking" => State::Checking,
+                    "current" => State::Current,
+                    "failed" => State::Failed,
+                    "downloading" => State::Downloading {
+                        version,
+                        percent: 42,
+                    },
+                    "ready" => State::Ready(version),
+                    "installing" => State::Installing(version),
+                    "available" => State::Available {
+                        version,
+                        failed: false,
+                    },
+                    "not-installed" => State::Available {
+                        version,
+                        failed: true,
+                    },
+                    _ => bail!("no such state"),
+                };
+                self.cx.update(|cx| app::set_update(state, cx));
+            }
             "keys" => self.cx.simulate_keystrokes(self.window()?, rest),
             "time" => {
                 let window = self.window()?;

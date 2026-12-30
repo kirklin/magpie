@@ -14,6 +14,7 @@ use crate::settings::{Accent, Appearance, DefaultAction, Settings};
 use crate::shortcut::Setup;
 use crate::strings::{Language, Strings, fill};
 use crate::theme::{Theme, accent_color, theme};
+use crate::update::{self, State as Update};
 use crate::widgets::{
     Tone, appear, button, cap, floating, icon, keeps_focus, stands_alone, switch,
 };
@@ -208,7 +209,7 @@ impl MainWindow {
             Tab::Shortcuts => self.render_shortcuts(&settings, cx),
             Tab::History => self.render_limits(&settings, cx),
             Tab::Privacy => self.render_privacy(&settings, cx),
-            Tab::About => render_about(cx),
+            Tab::About => render_about(&settings, cx),
         };
         let tabs = Tab::ALL.map(|other| {
             keeps_focus(div().id(("tab", other as usize)))
@@ -825,7 +826,7 @@ fn miniature(theme: &Theme) -> Div {
         )
 }
 
-fn render_about(cx: &App) -> Div {
+fn render_about(settings: &Settings, cx: &App) -> Div {
     let theme = theme(cx);
     let strings = strings(cx);
     let title = div()
@@ -854,13 +855,24 @@ fn render_about(cx: &App) -> Div {
         .child("GitHub")
         .child(icon(Icon::ArrowUpRight, 14., theme.secondary))
         .on_click(|_, _, cx| cx.open_url(REPOSITORY));
+    let (automatic, hint) = if update::is_in_charge() {
+        (strings.automatic_updates, strings.automatic_updates_hint)
+    } else {
+        (strings.automatic_check, strings.automatic_check_hint)
+    };
     rows(
         [
             title,
+            render_version(cx),
             line(
-                strings.version,
-                None,
-                value(env!("CARGO_PKG_VERSION")),
+                automatic,
+                Some(hint.into()),
+                switch("updates", settings.automatic_updates, cx, |_, _, cx| {
+                    change_settings(
+                        |settings| settings.automatic_updates = !settings.automatic_updates,
+                        cx,
+                    );
+                }),
                 &theme,
             ),
             line(
@@ -871,6 +883,70 @@ fn render_about(cx: &App) -> Div {
             ),
             line(strings.repository, None, repository, &theme),
         ],
+        &theme,
+    )
+}
+
+/// This version, and what is known about a newer one.
+fn render_version(cx: &App) -> Div {
+    let theme = theme(cx);
+    let strings = strings(cx);
+    let check = |label| {
+        button("check-updates", label, Tone::Plain, cx, |_, _, cx| {
+            update::check(cx).detach();
+        })
+    };
+    let get = |label, tone| {
+        button("get-update", label, tone, cx, |_, _, cx| {
+            app::update_now(cx)
+        })
+    };
+    let (hint, action) = match &magpie(cx).update {
+        Update::Unknown => (None, Some(check(strings.check_updates))),
+        Update::Checking => (Some(strings.checking_updates.into()), None),
+        Update::Current => (
+            Some(strings.up_to_date.into()),
+            Some(check(strings.check_updates)),
+        ),
+        Update::Failed => (
+            Some(strings.check_failed.into()),
+            Some(check(strings.try_again)),
+        ),
+        Update::Downloading { version, percent } => (
+            Some(fill(
+                strings.downloading_update,
+                &[version, &percent.to_string()],
+            )),
+            None,
+        ),
+        Update::Ready(version) => (
+            Some(fill(strings.update_ready, &[version])),
+            Some(get(strings.restart, Tone::Accent)),
+        ),
+        Update::Installing(version) => (Some(fill(strings.installing_update, &[version])), None),
+        Update::Available { version, failed } => {
+            let text = if *failed {
+                strings.install_failed
+            } else {
+                strings.update_available
+            };
+            (
+                Some(fill(text, &[version])),
+                Some(get(strings.download_update, Tone::Accent)),
+            )
+        }
+    };
+    let control = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(14.))
+        .child(div().text_color(theme.secondary).child(update::VERSION))
+        .children(action);
+    line(
+        strings.version,
+        hint.map(SharedString::from),
+        control,
         &theme,
     )
 }

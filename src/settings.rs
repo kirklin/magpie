@@ -56,6 +56,8 @@ pub struct Settings {
     pub shortcut: String,
     pub default_action: DefaultAction,
     pub show_tray_icon: bool,
+    /// Look for new versions, and install them where Magpie can.
+    pub automatic_updates: bool,
     /// Zero or less keeps every entry.
     pub max_entries: i64,
     /// Zero or less keeps entries forever.
@@ -82,6 +84,7 @@ impl Default for Settings {
             shortcut: DEFAULT_SHORTCUT.into(),
             default_action: DefaultAction::Paste,
             show_tray_icon: true,
+            automatic_updates: true,
             max_entries: -1,
             retention_days: -1,
             excluded_apps: Vec::new(),

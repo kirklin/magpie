@@ -31,6 +31,7 @@ use crate::store::{Contents, Detail, Imported, Kind, Store};
 use crate::strings::{Strings, fill};
 use crate::theme::{self, Theme};
 use crate::tray::{Event, Labels, Tray};
+use crate::update;
 use crate::window::{MainWindow, Page, Tab};
 
 const SIZE: (f32, f32) = (880., 580.);
@@ -53,6 +54,7 @@ pub struct Magpie {
     pub settings: Settings,
     pub watch: capture::Watch,
     pub paused: bool,
+    pub update: update::State,
     settings_path: PathBuf,
     tray: Option<Tray>,
     shortcut: Option<Shortcut>,
@@ -77,7 +79,7 @@ pub fn strings(cx: &App) -> &'static Strings {
 }
 
 /// Where the history and the settings are.
-fn folder() -> Result<PathBuf> {
+pub fn folder() -> Result<PathBuf> {
     match std::env::var_os("MAGPIE_DATA") {
         Some(folder) => Ok(folder.into()),
         None => Ok(dirs::data_local_dir()
@@ -109,6 +111,7 @@ pub fn init(platform: Arc<dyn Platform>, cx: &mut App) -> Result<()> {
         platform,
         watch: capture::Watch::new(seen),
         paused: false,
+        update: update::State::Unknown,
         settings_path,
         tray: None,
         shortcut: None,
@@ -146,6 +149,7 @@ pub fn start(cx: &mut App) {
             }
         }),
         cx.spawn(async move |cx| capture::watch(cx).await),
+        cx.spawn(async move |cx| update::watch(cx).await),
         cx.spawn(async move |cx| {
             loop {
                 cx.update(clean_up);
@@ -158,16 +162,29 @@ pub fn start(cx: &mut App) {
     magpie.events = Some(events);
     magpie._tasks = tasks;
     let first_run = !magpie.settings_path.exists();
+    let left = update::finish();
+    magpie.update = left.state;
+    magpie.paused = left.paused;
 
     restore_shortcut(cx);
     show_tray(cx);
     if first_run {
         save_settings(cx);
     }
-    // A shortcut of the desktop may be what started Magpie.
-    if first_run || std::env::args().any(|argument| argument == "--toggle") {
+    if left.asked {
+        open_about(cx);
+        let text = fill(strings(cx).updated_to, &[update::VERSION]);
+        if let Some(window) = cx.global::<Magpie>().window {
+            let _ = window.update(cx, |main, _, cx| main.toast(text, cx));
+        }
+    } else if first_run || is_for_window() {
         open(Page::History, cx);
     }
+}
+
+/// Whether a shortcut of the desktop is what started Magpie.
+pub fn is_for_window() -> bool {
+    std::env::args().any(|argument| argument == "--toggle")
 }
 
 fn magpie_settings(cx: &App) -> Settings {
@@ -195,8 +212,49 @@ fn handle(event: Event, cx: &mut App) {
                 open(Page::Settings(Tab::General), cx);
             }
         }
+        Event::Update => update_now(cx),
         Event::Quit => cx.quit(),
     }
+}
+
+/// Restarts for the version that is ready, or shows where to get it.
+pub fn update_now(cx: &mut App) {
+    let Some((version, is_ready)) = magpie(cx).update.offer() else {
+        return;
+    };
+    if !is_ready {
+        update::open_release(&version.clone(), cx);
+        return;
+    }
+    // Restarting would lose what the user is writing. A window that cannot be
+    // asked is the one with the button, where nobody writes.
+    let is_free = magpie(cx).window.is_none_or(|window| {
+        window
+            .update(cx, |main, window, cx| {
+                let has_text = main.has_unsaved_text(cx);
+                if has_text {
+                    window.activate_window();
+                }
+                !has_text
+            })
+            .unwrap_or(true)
+    });
+    if is_free {
+        update::restart(cx);
+    }
+}
+
+pub fn set_update(state: update::State, cx: &mut App) {
+    let magpie = cx.global_mut::<Magpie>();
+    let before = std::mem::replace(&mut magpie.update, state);
+    if before.offer() != magpie.update.offer() {
+        relabel_tray(cx);
+    }
+    cx.refresh_windows();
+}
+
+pub fn open_about(cx: &mut App) {
+    open(Page::Settings(Tab::About), cx);
 }
 
 pub fn set_paused(paused: bool, cx: &mut App) {
@@ -417,6 +475,14 @@ fn labels(cx: &App) -> Labels {
         pause: strings.tray_pause.into(),
         paused: magpie(cx).paused,
         settings: strings.tray_settings.into(),
+        update: magpie(cx).update.offer().map(|(version, is_ready)| {
+            let text = if is_ready {
+                strings.tray_restart
+            } else {
+                strings.tray_download
+            };
+            fill(text, &[version]).into()
+        }),
         quit: strings.quit.into(),
     }
 }
