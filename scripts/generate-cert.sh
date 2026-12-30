@@ -2,9 +2,11 @@
 # Generate a self-signed code signing certificate for Magpie
 # This certificate is used to maintain a consistent signing identity
 # across builds, so macOS preserves accessibility permissions on upgrade.
+# Its key also signs the list of packages that Magpie updates itself from.
 #
 # Usage: ./scripts/generate-cert.sh
 # Output: magpie-codesign.p12 (import this to GitHub Secrets)
+#         magpie-update-key.pem (replaces assets/update-key.pem)
 
 set -euo pipefail
 
@@ -41,6 +43,8 @@ openssl pkcs12 -export ${LEGACY} \
   -in "${OUT_DIR}/cert.pem" \
   -passout "pass:${CERT_PASSWORD}"
 
+openssl rsa -in "${OUT_DIR}/key.pem" -pubout -out magpie-update-key.pem 2>/dev/null
+
 # Clean up temp files
 rm -rf "${OUT_DIR}"
 
@@ -57,8 +61,13 @@ echo "   APPLE_CERTIFICATE          = (paste the base64 from step 1)"
 echo "   APPLE_CERTIFICATE_PASSWORD = ${CERT_PASSWORD}"
 echo "   APPLE_SIGNING_IDENTITY     = ${CERT_NAME}"
 echo ""
-echo "3. Delete the .p12 file (it's now in GitHub Secrets):"
+echo "3. Put the public key into the source and commit it:"
+echo "   mv magpie-update-key.pem assets/update-key.pem"
+echo ""
+echo "4. Delete the .p12 file (it's now in GitHub Secrets):"
 echo "   rm magpie-codesign.p12"
 echo ""
 echo "⚠️  Keep this certificate safe. If you regenerate a new one,"
-echo "   users will need to re-grant accessibility permissions once."
+echo "   users will need to re-grant accessibility permissions once,"
+echo "   and to install the next version by hand: the one they have"
+echo "   trusts the old key only."

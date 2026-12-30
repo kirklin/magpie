@@ -178,10 +178,24 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+
       - uses: actions/download-artifact@v8
         with:
           path: packages
           merge-multiple: true
+
+      # Magpie installs only what this list names; see src/update/mod.rs.
+      - name: Sign the list of the packages
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "::warning::no certificate configured, so Magpie will not update itself to this release"
+            exit 0
+          fi
+          ./scripts/sign-release.sh packages "${GITHUB_REF_NAME#v}"
 
       - name: Publish the release
         env:
